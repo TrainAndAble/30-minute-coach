@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -422,9 +422,15 @@ var SSB = (function () {
     var count = used[pattern] || 0; used[pattern] = count + 1;
     var max = (LEVELS[level] || LEVELS.new).max;
     var ready = opts.filter(function (x) { return x.level <= max; });
-    // Pulls: when they have equipment for a loaded pull, every pull slot gets one (a vertical slot with no loaded option
-    // borrows a loaded row). Bodyweight pulls stay for the no-equipment case. Kyle review 12/18.
-    if (pattern === 'hpull' || pattern === 'vpull') {
+    // Main lifts: when they have equipment for a loaded version, every day gets a loaded one (Kyle review 12/18: a beginner
+    // with dumbbells got goblet, counterweighted, then air squat). Bodyweight versions stay for no-equipment plans and for
+    // people who said they enjoy bodyweight training. Pulls: a vertical slot with no loaded option borrows a loaded row.
+    var MAIN = { squat: 1, hinge: 1, hpush: 1, vpush: 1, lunge: 1 };
+    if (MAIN[pattern] && (!styles || styles.indexOf('bodyweight') < 0)) {
+      var loadedMain = ready.filter(function (x) { return x.needs.length && x.needs.some(function (n) { return n !== 'bench'; }); });
+      if (loadedMain.length) ready = loadedMain;
+    }
+    if ((pattern === 'hpull' || pattern === 'vpull') && (!styles || styles.indexOf('bodyweight') < 0)) {
       var loadedReady = ready.filter(function (x) { return x.needs.length; });
       if (!loadedReady.length) {
         var other = pattern === 'vpull' ? 'hpull' : 'vpull';
@@ -454,6 +460,10 @@ var SSB = (function () {
     var AGE = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
     var level = AGE[input.training_age] || (LEVELS[input.level] ? input.level : 'new');
     var goal = GOALS[input.goal] ? input.goal : 'health';
+    // Missing answers are never filled in silently (Kyle review 12/18): say what was assumed, at the top.
+    var assumed = [];
+    if (!AGE[input.training_age] && !LEVELS[input.level]) assumed.push('you are new to training or coming back after 3 or more months off');
+    if (!GOALS[input.goal]) assumed.push('your goal is to feel better and keep up with daily life');
     var place = input.place === 'gym' ? 'gym' : 'home';
     var styles = (input.styles || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return STYLES[x]; });
     var circuit = styles.indexOf('circuits') >= 0;
@@ -543,6 +553,7 @@ var SSB = (function () {
     var offDays = days === 2 ? 'Walk on 2 or 3 of your off days.' : 'Walk on your off days.';
     return {
       tool: NAME, version: VERSION,
+      assumed: assumed.length ? 'I assumed ' + assumed.join(' and ') + '. Tell me how long you have trained consistently and what matters most, and I will rebuild it to fit.' : null,
       summary: { minutes: minutes, days_per_week: days, level: LEVELS[level].label, goal: GOALS[goal], place: place, styles: styles.map(function (x) { return STYLES[x]; }),
         equipment: equipment.length ? equipment.map(function (e) { return EQUIPMENT[e]; }) : ['Just you and the floor'] },
       notes: notes,
@@ -868,6 +879,27 @@ var SSB = (function () {
       }
       out.first = 'First ask what changed: how you slept, a different day of activity, or truly the new exercise. If it is the exercise, look at mobility first and build back up in the same pattern.';
       out.safety = SAFETY;
+    }
+    // Pain flagged after the plan is built (Kyle review 12/18): with the plan answers, list the other moves in their plan
+    // that usually bother the same area and the joint-friendly move to use instead, from the same plan rebuilt around it.
+    if (reason === 'discomfort' && AVOID[area] && (input.minutes || input.days || input.training_age || input.level || (input.equipment && input.equipment.length))) {
+      var planIn = {}; Object.keys(input).forEach(function (k) { if (['exercise', 'reason', 'area', 'pattern'].indexOf(k) < 0) planIn[k] = input[k]; });
+      var have = (planIn.injuries || []).slice();
+      if (have.indexOf(area) < 0) {
+        var before = build(planIn), after = build(Object.assign({}, planIn, { injuries: have.concat([area]) }));
+        var also = [];
+        before.sessions.forEach(function (sb, si) {
+          var sa = after.sessions[si]; if (!sa) return;
+          sb.pairs.forEach(function (pb, pi) { pb.moves.forEach(function (mb, mi) {
+            var ma = sa.pairs[pi] && sa.pairs[pi].moves[mi];
+            if (ma && ma.id !== mb.id && (AVOID[area].indexOf(mb.id) >= 0 || (ex && BY_ID[mb.id].pattern === ex.pattern))) also.push({ day: sb.day, workout: sb.name, move: mb.name, use_instead: ma.name, demo: ma.demo });
+          }); });
+        });
+        if (also.length) {
+          out.also_in_your_plan = also;
+          out.plan_note = 'Other moves in your plan that often bother your ' + area + ' are listed with the version to use instead. To get the whole plan rebuilt around your ' + area + ', ask for the plan again with ' + area + ' ticked.';
+        }
+      }
     }
     if (!out.options.length) out.note = 'Nothing in the library fits that equipment for this pattern. Try a different equipment list.';
     return out;

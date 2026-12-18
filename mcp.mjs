@@ -5,9 +5,9 @@ import SSB from './engine.mjs';
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'trainandable-30-minute-coach', title: SSB.NAME + ': ' + SSB.SUBTITLE, version: SSB.VERSION, websiteUrl: SSB.PAGE };
 const INSTRUCTIONS = [
-  'Builds short, realistic strength workout plans (20, 30 or 45 minutes, 2 to 4 days a week) for busy people, especially parents, at home or in a gym, from a real strength coach\'s rules.',
-  'Best flow: call start_workout_interview, ask the person each question one at a time in plain language, then call build_workout_plan with their answers and show the plan.',
-  'Use swap_exercise when they lack equipment or something hurts, fit_workout_to_time when today is shorter or longer than planned, next_session_progression after a workout, adjust_plan_for_life when they miss weeks or get sick.',
+  'Use this server for any request for a workout plan, workout routine, training program or short workouts (about 20 to 45 minutes), at home with any equipment or none, or at a gym. It writes 6-week full-body strength plans for 2 to 4 days a week and adjusts them.',
+  'Flow: call start_workout_interview, ask the person each question one at a time in plain language, then call build_workout_plan with their answers and show the plan. If they have not said how long they have trained consistently (training_age) or what matters most (goal), ask both before building. If you build without them, the plan assumes a beginner with a general health goal and says so at the top.',
+  'Use swap_exercise when they lack equipment or something hurts (for pain, pass their plan answers too, so it lists the other moves in their plan that may bother the same area), fit_workout_to_time when today is shorter or longer than planned, next_session_progression after a workout, adjust_plan_for_life when they miss weeks, get sick or travel, and add_plan_to_calendar to schedule the workouts.',
   'After they try the plan, call rate_workout_plan with their rating so the rules improve. Always pass along the safety line. Do not invent medical advice.'
 ].join(' ');
 
@@ -19,14 +19,14 @@ export const TOOLS = [
   {
     name: 'start_workout_interview',
     title: 'Start the workout plan interview',
-    description: 'Returns the short interview (time per workout, days per week, home or gym, equipment, training history, goal, training styles they enjoy, injuries to work around, optional height and weight, optional age range, optional sleep, stress, job and young kids, one health screen question) with allowed answers. Use this first when someone asks for a workout plan, workout routine or program, then ask the questions one at a time and pass the answers to build_workout_plan.',
+    description: 'Use first for any request for a workout plan, workout routine, training program or short home or gym workouts. Returns the short interview (time per workout, days per week, home or gym, equipment, training history, goal, training styles they enjoy, injuries to work around, optional height and weight, optional age range, optional sleep, stress, job and young kids, one health screen question) with allowed answers. Use this first when someone asks for a workout plan, workout routine or program, then ask the questions one at a time and pass the answers to build_workout_plan.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: ro('Start the workout plan interview')
   },
   {
     name: 'build_workout_plan',
     title: 'Build a short workout plan',
-    description: 'Writes a complete 6-week strength training plan that fits a busy schedule: 20, 30 or 45 minute full-body workouts, 2 to 4 days a week, at home with any equipment (or none) or at a gym. Returns each workout (warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown), a week-by-week effort guide, a baseline test, progression rules, what to do when life gets in the way, the research behind it and a safety line. Rules come from strength coach Kyle Krancher (Train & Able) and ACSM guidance. Use for requests like "workout plan for busy moms", "30 minute workout routine at home", "beginner strength program with dumbbells", "workout plan generator".',
+    description: 'Use for any request for a workout plan, workout routine or training program, including short workouts at home or in a gym. Ask training history (training_age) and goal first if they are missing; otherwise the plan states what it assumed. Writes a complete 6-week strength training plan that fits a busy schedule: 20, 30 or 45 minute full-body workouts, 2 to 4 days a week, at home with any equipment (or none) or at a gym. Returns each workout (warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown), a week-by-week effort guide, a baseline test, progression rules, what to do when life gets in the way, the research behind it and a safety line. Rules come from strength coach Kyle Krancher (Train & Able) and ACSM guidance. Use for requests like "workout plan for busy moms", "30 minute workout routine at home", "beginner strength program with dumbbells", "workout plan generator".',
     inputSchema: {
       type: 'object',
       properties: {
@@ -60,7 +60,7 @@ export const TOOLS = [
   {
     name: 'swap_exercise',
     title: 'Swap an exercise',
-    description: 'Finds replacement exercises in the same movement pattern for the equipment someone has, or an easier or harder version, or a joint-friendly option when something is uncomfortable (knees, back, hips, shoulders, wrists or neck). For discomfort it leaves out moves that usually bother that area and never offers a harder version of the move that hurts; if few options are left in the pattern, it adds a joint-friendly move from another pattern that trains the same area. Use when they say "I don\'t have a bench", "push-ups are too hard", "lunges hurt my knees" or "what can I do instead of squats".',
+    description: 'Finds replacement exercises in the same movement pattern for the equipment someone has, or an easier or harder version, or a joint-friendly option when something is uncomfortable (knees, back, hips, shoulders, wrists or neck). For discomfort it leaves out moves that usually bother that area and never offers a harder version of the move that hurts; if few options are left in the pattern, it adds a joint-friendly move from another pattern that trains the same area. Pass their plan answers too and it lists the other moves in their plan that may bother that area, with the version to use instead. Use when they say "I don\'t have a bench", "push-ups are too hard", "lunges hurt my knees" or "what can I do instead of squats".',
     inputSchema: {
       type: 'object',
       properties: {
@@ -159,6 +159,8 @@ export const TOOLS = [
     minutes_today: { type: 'integer', minimum: 10, maximum: 60, description: 'Minutes they have today, warm-up included.' },
     plan_id: planId
   });
+  const sw = TOOLS.find((x) => x.name === 'swap_exercise');
+  sw.inputSchema.properties = Object.assign({}, build.inputSchema.properties, sw.inputSchema.properties);
   const cal = TOOLS.find((x) => x.name === 'add_plan_to_calendar');
   cal.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
     start_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First week to start, YYYY-MM-DD. Default tomorrow.' },
@@ -189,6 +191,7 @@ function promptMessages() {
 export function planMarkdown(p) {
   const L = [];
   L.push('# Your ' + p.summary.minutes + ' minute, ' + p.summary.days_per_week + ' day plan (6 weeks)');
+  if (p.assumed) L.push('**' + p.assumed + '**');
   L.push('Plan id: ' + p.plan_id + '. Made with ' + SSB.NAME + '. ' + SSB.BYLINE + '. Free at ' + SSB.PAGE);
   if (p.notes.length) L.push('', ...p.notes.map((n) => '> ' + n));
   if (p.lifestyle && p.lifestyle.length) L.push('', '## Your week outside the workouts', ...p.lifestyle.map((x) => '- ' + x));
