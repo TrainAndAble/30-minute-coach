@@ -108,7 +108,7 @@ export const TOOLS = [
   {
     name: 'add_plan_to_calendar',
     title: 'Put the workouts on their calendar',
-    description: 'Turns their plan into calendar events: one weekly event per workout for 6 weeks, at the time they pick, with a reminder before it and the full workout in the event notes. Returns the events (so you can add them with a calendar tool if you have one), an .ics file they can import, and Google Calendar links. Nothing is saved on our side. Pass the same plan answers used for build_workout_plan plus start_date and time.',
+    description: 'Turns their plan into calendar events: one weekly event per workout for 6 weeks, at the time they pick, with a reminder before it and the full workout in the event notes. Returns the events (so you can add them with a calendar tool if you have one), an .ics file they can import, and Google Calendar links. The events and workout details are not saved on our side; only an anonymous count that a calendar was made. Pass the same plan answers used for build_workout_plan plus start_date and time.',
     inputSchema: { type: 'object', properties: {}, required: ['time'], additionalProperties: false },
     annotations: ro('Put the workouts on their calendar')
   },
