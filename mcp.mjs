@@ -59,13 +59,13 @@ export const TOOLS = [
   {
     name: 'swap_exercise',
     title: 'Swap an exercise',
-    description: 'Finds replacement exercises in the same movement pattern for the equipment someone has, or an easier or harder version, or a joint-friendly option when something is uncomfortable (knees, back or hips). Use when they say "I don\'t have a bench", "push-ups are too hard", "lunges hurt my knees" or "what can I do instead of squats".',
+    description: 'Finds replacement exercises in the same movement pattern for the equipment someone has, or an easier or harder version, or a joint-friendly option when something is uncomfortable (knees, back, hips, shoulders, wrists or neck). For discomfort it leaves out moves that usually bother that area and never offers a harder version of the move that hurts; if few options are left in the pattern, it adds a joint-friendly move from another pattern that trains the same area. Use when they say "I don\'t have a bench", "push-ups are too hard", "lunges hurt my knees" or "what can I do instead of squats".',
     inputSchema: {
       type: 'object',
       properties: {
         exercise: { type: 'string', maxLength: 80, description: 'The exercise to replace, like "goblet squat", or a pattern word like "squat", "row", "pull up".' },
         reason: { type: 'string', enum: ['no_equipment', 'too_hard', 'too_easy', 'discomfort'], description: 'Why they want a swap. Default no_equipment.' },
-        area: { type: 'string', enum: ['knees', 'back', 'hips', 'other'], description: 'For discomfort: where.' },
+        area: { type: 'string', enum: ['knees', 'back', 'hips', 'shoulders', 'wrists', 'neck', 'other'], description: 'For discomfort: where.' },
         place: { type: 'string', enum: ['home', 'gym'] },
         equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS }, description: 'What they have. Empty means bodyweight only.' },
         level: { type: 'string', enum: ['new', 'some', 'experienced'] }
@@ -108,7 +108,7 @@ export const TOOLS = [
   {
     name: 'add_plan_to_calendar',
     title: 'Put the workouts on their calendar',
-    description: 'Turns their plan into calendar events: one weekly event per workout for 6 weeks, at the time they pick, with a reminder before it and the full workout in the event notes. Returns the events (so you can add them with a calendar tool if you have one), an .ics file they can import, and Google Calendar links. The events and workout details are not saved on our side; only an anonymous count that a calendar was made. Pass the same plan answers used for build_workout_plan plus start_date and time.',
+    description: 'Turns their plan into calendar events: one weekly event per workout for 6 weeks, at the time they pick, with a reminder before it and the full workout in the event notes. Flags major US holidays that land on a workout day and suggests moving that workout. Returns the events (so you can add them with a calendar tool if you have one), an .ics file they can import, and Google Calendar links. The events and workout details are not saved on our side; only an anonymous count that a calendar was made. Pass the same plan answers used for build_workout_plan plus start_date and time.',
     inputSchema: { type: 'object', properties: {}, required: ['time'], additionalProperties: false },
     annotations: ro('Put the workouts on their calendar')
   },
@@ -215,6 +215,7 @@ export function planMarkdown(p) {
 
 export function calendarMarkdown(c) {
   const L = ['# Your workouts on the calendar', c.note, ''];
+  if (c.holiday_note) L.push('**Holidays:** ' + c.holiday_note, '');
   c.events.forEach((e, i) => L.push('- **' + e.title + ':** ' + e.day + 's at ' + e.start_time + ' to ' + e.end_time + ', starting ' + e.first_date + ', 6 weeks, reminder ' + e.reminder_minutes_before + ' minutes before. [Add to Google Calendar](' + c.google_links[i] + ')'));
   L.push('', 'Apple or Outlook calendar: save the text below as 30mc-workouts.ics and open it.', '', '```', c.ics.trim(), '```', '', c.credit.line);
   return L.join('\n');

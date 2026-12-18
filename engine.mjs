@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -101,7 +101,9 @@ var SSB = (function () {
     ['band_row', 'Band row', 'hpull', ['band'], 1, 'Squeeze your shoulder blades together at the end.', 'F'],
     ['cable_row', 'Seated cable row', 'hpull', ['cable'], 1, 'Tall chest, pull to your belly button.', 'F'],
     ['trx_row', 'Suspension trainer row', 'hpull', ['trx'], 1, 'Walk your feet forward to make it harder.', 'F'],
+    ['db_bent_row', 'Two-arm dumbbell bent-over row', 'hpull', ['db'], 1, 'Hinge forward with a flat back, row both weights to your ribs, lower slowly.', 'F'],
     ['cs_db_row', 'Chest-supported dumbbell row', 'hpull', ['db', 'bench'], 2, 'Chest on the incline bench, no swinging.', 'F'],
+    ['renegade_row', 'Renegade row', 'hpull', ['db'], 2, 'Push-up position on the dumbbells, feet wide. Row one side without letting your hips twist.', 'F'],
     ['inverted_row', 'Inverted row (bar in a rack)', 'hpull', ['barbell'], 2, 'Body straight, pull your chest to the bar.', 'F'],
     // vertical pull
     ['floor_pulldown', 'Floor pulldown (face down, Y to W)', 'vpull', [], 1, 'Reach long, then pull elbows into your back pockets.', 'F'],
@@ -149,6 +151,27 @@ var SSB = (function () {
   ].map(function (r) { return { id: r[0], name: r[1], pattern: r[2], needs: r[3], level: r[4], cue: r[5], source: r[6] }; });
 
   var BY_ID = {}; LIB.forEach(function (x) { BY_ID[x.id] = x; });
+
+  /* Difficulty order inside each pattern, easiest first, audited 12/18. Moves in the same inner list are sideways options
+     (neither easier nor harder than each other). easier() and harder() use this, not the 1 to 3 level, so two level-2 moves
+     are never called easier or harder than each other by accident. */
+  var ORDER = {
+    squat: [['box_squat'], ['air_squat'], ['cw_squat'], ['goblet_squat', 'leg_press'], ['pause_squat'], ['db_front_squat'], ['back_squat', 'front_squat']],
+    hinge: [['glute_bridge'], ['band_gm', 'back_ext'], ['db_rdl'], ['sl_bridge'], ['hip_thrust'], ['sl_rdl'], ['kb_swing', 'bb_rdl'], ['bb_deadlift']],
+    hpush: [['incline_pu', 'fist_incline_pu'], ['band_press', 'machine_press'], ['db_floor_press'], ['pushup'], ['slow_pu', 'db_bench'], ['feet_up_pu', 'bb_bench']],
+    vpush: [['band_ohp'], ['hk_db_press'], ['db_ohp'], ['pike_pu'], ['bb_ohp'], ['wall_walk']],
+    hpull: [['back_widow', 'prone_yt'], ['band_row'], ['trx_row', 'cable_row', 'db_row', 'db_bent_row'], ['cs_db_row'], ['inverted_row', 'renegade_row']],
+    vpull: [['floor_pulldown'], ['band_pulldown', 'lat_pulldown'], ['dead_hang'], ['neg_pullup'], ['chinup']],
+    lunge: [['split_squat_bottom'], ['step_up', 'split_squat'], ['ip_rev_lunge'], ['lateral_lunge', 'db_rev_lunge'], ['bss'], ['carry_lunge']],
+    core_ae: [['dead_bug', 'reach_march'], ['plank']],
+    core_ar: [['pallof', 'cable_pallof'], ['side_plank', 'db_twist'], ['side_plank_rot']],
+    core_flex: [['crunch'], ['knee_tuck'], ['situp'], ['v_up']],
+    core_ext: [['superman'], ['reverse_plank'], ['bext_hold']],
+    carry: [['backpack_carry', 'suitcase_carry', 'farmer_carry']],
+    cond: [['march', 'cardio_machine'], ['jacks', 'jump_rope'], ['climbers'], ['burpee']]
+  };
+  var RANK = {};
+  Object.keys(ORDER).forEach(function (p) { ORDER[p].forEach(function (tier, i) { tier.forEach(function (id) { RANK[id] = i; }); }); });
 
   /* Demo videos, checked 12/18 (each link opened and confirmed public and playable). Kyle's own Shorts first where one teaches the move,
      then the OPEX Fitness exercise library, then NASM. Full table with channels and titles: demo-links.md. No link: band press overhead,
@@ -305,11 +328,11 @@ var SSB = (function () {
      bad knees: no stepping). Exclusions are conservative FILLED defaults: move the load to the hands, skip jumping,
      skip overhead work for shoulders. */
   var AVOID = {
-    knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing'],
-    back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'burpee'],
-    shoulders: ['bb_ohp', 'db_ohp', 'hk_db_press', 'band_ohp', 'pike_pu', 'wall_walk', 'bb_bench', 'feet_up_pu', 'chinup', 'neg_pullup', 'dead_hang', 'burpee'],
+    knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'split_squat', 'step_up', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing'],
+    back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'db_bent_row', 'renegade_row', 'burpee'],
+    shoulders: ['bb_ohp', 'db_ohp', 'hk_db_press', 'band_ohp', 'pike_pu', 'wall_walk', 'bb_bench', 'feet_up_pu', 'chinup', 'neg_pullup', 'dead_hang', 'renegade_row', 'burpee'],
     hips: ['lateral_lunge', 'bss', 'carry_lunge', 'back_squat', 'pause_squat', 'kb_swing'],
-    wrists: ['pushup', 'slow_pu', 'feet_up_pu', 'pike_pu', 'wall_walk', 'climbers', 'burpee', 'incline_pu', 'side_plank_rot'],
+    wrists: ['pushup', 'slow_pu', 'feet_up_pu', 'pike_pu', 'wall_walk', 'climbers', 'burpee', 'incline_pu', 'side_plank_rot', 'renegade_row'],
     neck: ['back_squat', 'situp', 'v_up', 'crunch', 'wall_walk', 'pike_pu', 'burpee']
   };
   var PREFER = { knees: ['box_squat', 'split_squat_bottom', 'glute_bridge'], back: ['goblet_squat', 'glute_bridge', 'split_squat_bottom', 'dead_bug'], hips: ['cw_squat', 'step_up', 'glute_bridge'], shoulders: ['db_row', 'band_row', 'incline_pu'], wrists: ['db_floor_press', 'fist_incline_pu', 'dead_bug'], neck: ['dead_bug', 'goblet_squat'] };
@@ -339,13 +362,13 @@ var SSB = (function () {
     return under.concat(over);
   }
 
-  function easier(ex, equipment) {
-    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && x.level <= ex.level && has(equipment, x.needs); })
-      .sort(function (a, b) { return b.level - a.level; });
+  function easier(ex, equipment, avoid) {
+    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && RANK[x.id] < RANK[ex.id] && has(equipment, x.needs) && !(avoid && avoid[x.id]); })
+      .sort(function (a, b) { return (RANK[b.id] - RANK[a.id]) || (b.needs.length - a.needs.length); });
   }
-  function harder(ex, equipment) {
-    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && x.level > ex.level && has(equipment, x.needs); })
-      .sort(function (a, b) { return (a.level - b.level) || (b.needs.length - a.needs.length); });
+  function harder(ex, equipment, avoid) {
+    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && RANK[x.id] > RANK[ex.id] && has(equipment, x.needs) && !(avoid && avoid[x.id]); })
+      .sort(function (a, b) { return (RANK[a.id] - RANK[b.id]) || (b.needs.length - a.needs.length); });
   }
 
   /* Reps. Kyle (beginners): 8 to 12 upper body, 15 to 20 lower body, 3 sets. Every rep range builds muscle and strength;
@@ -399,6 +422,17 @@ var SSB = (function () {
     var count = used[pattern] || 0; used[pattern] = count + 1;
     var max = (LEVELS[level] || LEVELS.new).max;
     var ready = opts.filter(function (x) { return x.level <= max; });
+    // Pulls: when they have equipment for a loaded pull, every pull slot gets one (a vertical slot with no loaded option
+    // borrows a loaded row). Bodyweight pulls stay for the no-equipment case. Kyle review 12/18.
+    if (pattern === 'hpull' || pattern === 'vpull') {
+      var loadedReady = ready.filter(function (x) { return x.needs.length; });
+      if (!loadedReady.length) {
+        var other = pattern === 'vpull' ? 'hpull' : 'vpull';
+        var alt = options(other, equipment, level, styles).filter(function (x) { return x.level <= max && x.needs.length; });
+        if (alt.length) { pattern = other; count = used[pattern] || 0; used[pattern] = count + 1; ready = alt; loadedReady = alt; }
+      }
+      if (loadedReady.length) ready = loadedReady;
+    }
     var pool = ready.length ? ready.slice(0, 3) : opts.slice(0, 1);
     return pool[count % pool.length];
   }
@@ -480,7 +514,7 @@ var SSB = (function () {
           var ex = pick(pattern, equipment, level, used, styles);
           if (!ex) return null;
           var r = reps(ex, goal, level, pi);
-          var e = easier(ex, equipment)[0], h = harder(ex, equipment)[0];
+          var e = easier(ex, equipment, CTX.avoid)[0], h = harder(ex, equipment, CTX.avoid)[0];
           return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: ex.cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
         }).filter(Boolean);
         return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
@@ -522,7 +556,7 @@ var SSB = (function () {
       ],
       baseline_test: {
         when: 'Week 1, first workout, right after the warm-up. Retest at the end of week 6.',
-        test: lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.' : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.',
+        test: baselineTest(level, equipment, injuries, lowImpact, screen || !!input.postpartum),
         why: 'An early win keeps you going. Coach Kyle: "You start because you know you need to change, but you stay because you see it happening day in and day out."'
       },
       sessions: sessions,
@@ -600,11 +634,24 @@ var SSB = (function () {
     };
   }
 
+  /* Day one test. Kyle: any low-skill, countable, repeatable test. Scaled by training history (Kyle review 12/18):
+     a year or more of training gets a loaded test it will not max out in a few weeks; everyone else gets the 3 minute test. */
+  function baselineTest(level, equipment, injuries, lowImpact, gentle) {
+    var hurt = function (a) { return injuries.indexOf(a) >= 0; };
+    if (level === 'experienced' && !gentle) {
+      if (equipment.indexOf('db') >= 0 && !hurt('knees') && !hurt('back') && !hurt('hips'))
+        return 'Goblet squat: as many clean reps as you can in one set, with one dumbbell you could squat about 20 times fresh. Stop at the first rep that breaks form. Write down the weight and the reps, and retest with the same weight.';
+      if (!hurt('wrists') && !hurt('shoulders'))
+        return 'Push-ups: as many clean reps as you can in one set (chest to a fist height off the floor, body in one line). Stop at the first rep that breaks form. Write the number down and retest the same way.';
+    }
+    return lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.' : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.';
+  }
+
   function progressionRules() {
     return [
       'Hit the top of the rep range on every set with clean form? Next time, make the smallest weight increase you can. Coach Kyle: "This keeps the joints happy and ensures they\'ve earned the right to increase."',
       'No heavier weight at home? Add reps first, up to about 25 if the last few are hard. Then lower in 3 to 4 seconds (no slower) and lift with intent. Then add a 2 second pause. Then move to the harder version. Coach Kyle: "the tempo is more important than the load!"',
-      'Fell short of the bottom of the range? Keep the same weight next time. Short two sessions in a row on the same move? Drop the weight about 10 percent or use the easier version. (filled)',
+      'Fell short of the bottom of the range? Keep the same weight next time. Short two sessions in a row on the same move? Drop the weight about 10 percent or use the easier version.',
       'Write down your weights and reps every session so the next session has something to beat.'
     ];
   }
@@ -627,7 +674,11 @@ var SSB = (function () {
     var key = String(situation || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
     var hit = LIFE[key];
     if (!hit) return { error: 'Unknown situation. Use one of: ' + Object.keys(LIFE).join(', '), situations: Object.keys(LIFE) };
-    return { situation: key, title: hit.title, rule: hit.rule, source: hit.source, safety: SAFETY, credit: CREDIT };
+    // Only Kyle's own sources are shown; internal notes about standard defaults stay in this file.
+    var src = String(hit.source || '').split(/[;,]/).map(function (x) { return x.trim(); }).filter(function (x) { return x && !/filled/i.test(x); }).join(', ');
+    var out = { situation: key, title: hit.title, rule: hit.rule, safety: SAFETY, credit: CREDIT };
+    if (src) out.source = /^Kyle tempo rule$/.test(src) ? 'Kyle' : src;
+    return out;
   }
 
   /* Add to calendar. Builds an .ics file in the person's own browser or AI assistant: one weekly event per workout for 6 weeks,
@@ -647,6 +698,19 @@ var SSB = (function () {
     L.push('Cooldown: ' + s.cooldown + '.');
     return L.join('\n');
   }
+  /* Major US holidays that commonly move a workout. Fixed dates plus the floating Monday and Thursday ones. */
+  function nthWeekday(y, m, wd, n) { var d = new Date(Date.UTC(y, m, 1)); while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() + 1); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d; }
+  function lastWeekday(y, m, wd) { var d = new Date(Date.UTC(y, m + 1, 0)); while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() - 1); return d; }
+  function holidayName(d) {
+    var y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(), t = d.getTime();
+    var fixed = { '0-1': 'New Year\'s Day', '6-4': 'Independence Day', '11-24': 'Christmas Eve', '11-25': 'Christmas Day', '11-31': 'New Year\'s Eve' };
+    if (fixed[m + '-' + day]) return fixed[m + '-' + day];
+    if (t === lastWeekday(y, 4, 1).getTime()) return 'Memorial Day';
+    if (t === nthWeekday(y, 8, 1, 1).getTime()) return 'Labor Day';
+    if (t === nthWeekday(y, 10, 4, 4).getTime()) return 'Thanksgiving';
+    return null;
+  }
+
   function calendar(plan, opts) {
     opts = opts || {};
     var time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(opts.time || '06:00')) || [0, '6', '00'];
@@ -660,7 +724,12 @@ var SSB = (function () {
       while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() + 1);
       var date = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
       var hh = +time[1], mm = +time[2], endMin = hh * 60 + mm + s.minutes;
-      return { title: s.name + ' (' + s.minutes + ' min)', day: s.day, first_date: date, start_time: pad(hh) + ':' + pad(mm),
+      var holidays = [];
+      for (var k = 0; k < 6; k++) {
+        var x = new Date(d.getTime() + k * 7 * 86400000), hn = holidayName(x);
+        if (hn) holidays.push({ date: x.getUTCFullYear() + '-' + pad(x.getUTCMonth() + 1) + '-' + pad(x.getUTCDate()), holiday: hn });
+      }
+      return { title: s.name + ' (' + s.minutes + ' min)', day: s.day, first_date: date, holidays: holidays, start_time: pad(hh) + ':' + pad(mm),
         end_time: pad(Math.floor(endMin / 60) % 24) + ':' + pad(endMin % 60), minutes: s.minutes, repeat: 'Weekly on ' + s.day + ', 6 times',
         reminder_minutes_before: remind, details: sessionText(s) + '\n\nYour full plan: ' + PAGE + '\n' + SAFETY };
     });
@@ -682,7 +751,11 @@ var SSB = (function () {
       return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + ds + 'T' + st + '/' + en +
         '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;COUNT=6') + '&details=' + encodeURIComponent(e.details.slice(0, 1500));
     });
-    return { events: events, ics: L.join('\r\n') + '\r\n', google_links: g, note: 'Times are your local time. Each workout repeats weekly for 6 weeks.', credit: CREDIT };
+    var clash = [];
+    events.forEach(function (e) { e.holidays.forEach(function (h) { clash.push(e.title.replace(/ \(.*$/, '') + ' on ' + h.date + ' (' + h.holiday + ')'); }); });
+    var out = { events: events, ics: L.join('\r\n') + '\r\n', google_links: g, note: 'Times are your local time. Each workout repeats weekly for 6 weeks.', credit: CREDIT };
+    if (clash.length) out.holiday_note = 'Holidays land on these workout days: ' + clash.join('; ') + '. Move each one to the day before or after, or skip it and pick up with the next workout on your list. One missed workout undoes nothing.';
+    return out;
   }
 
   /* Pain-specific squat and lunge picks are Kyle's (training-methodology.md). */
@@ -722,17 +795,35 @@ var SSB = (function () {
       Object.keys(PATTERNS).forEach(function (k) { if (!pattern && (p.indexOf(k) >= 0 || PATTERNS[k].toLowerCase().indexOf(p) >= 0)) pattern = k; });
     }
     if (!pattern) return { error: 'I could not match that exercise. Name the exercise, or give a pattern: ' + Object.keys(PATTERNS).join(', '), patterns: PATTERNS };
+    // A swap never inherits the last plan's injury list; for discomfort it uses the area named here (Kyle review 12/18:
+    // a knee-pain swap returned lunges because the area was not applied).
+    var area = String(input.area || '').toLowerCase();
+    var avoid = {};
+    if (reason === 'discomfort' && AVOID[area]) AVOID[area].forEach(function (id) { avoid[id] = 1; });
+    CTX = { avoid: avoid, prefer: {} };
     var list;
-    if (reason === 'too_hard' && ex) list = easier(ex, equipment);
-    else if (reason === 'too_easy' && ex) list = harder(ex, equipment);
+    if (reason === 'too_hard' && ex) list = easier(ex, equipment, avoid);
+    else if (reason === 'too_easy' && ex) list = harder(ex, equipment, avoid);
     else list = options(pattern, equipment, input.level || 'some');
+    if (reason === 'discomfort' && ex && AVOID[area]) list = list.filter(function (x) { return RANK[x.id] <= RANK[ex.id]; }); // never a harder version of what hurts
     if (ex) list = list.filter(function (x) { return x.id !== ex.id; });
-    var out = { matched: ex ? ex.name : null, pattern: PATTERNS[pattern], reason: reason,
-      options: list.slice(0, 4).map(function (x) { return { name: x.name, cue: x.cue, demo: demo(x.id), needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; }), credit: CREDIT };
+    function show(x, why) { var o = { name: x.name, cue: x.cue, demo: demo(x.id), needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; if (why) o.why = why; return o; }
+    var out = { matched: ex ? ex.name : null, pattern: PATTERNS[pattern], reason: reason, options: list.slice(0, 4).map(function (x) { return show(x); }), credit: CREDIT };
     if (reason === 'discomfort') {
-      var area = String(input.area || '').toLowerCase();
       var pick1 = DISCOMFORT[area] && DISCOMFORT[area][pattern];
-      if (pick1 && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift({ name: BY_ID[pick1].name, cue: BY_ID[pick1].cue, demo: demo(pick1), needs: BY_ID[pick1].needs.map(function (n) { return EQUIPMENT[n]; }), why: 'Coach Kyle\'s pick for ' + area });
+      if (pick1 && (!ex || (pick1 !== ex.id && RANK[pick1] <= RANK[ex.id])) && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift(show(BY_ID[pick1], 'Coach Kyle\'s pick for ' + area));
+      // Few joint-friendly options left in this pattern: add Kyle's joint-friendly picks from other patterns that train the same area.
+      if (out.options.length < 3 && PREFER[area]) {
+        var lowerBody = { squat: 1, hinge: 1, lunge: 1 }, sameHalf = lowerBody[pattern] ? lowerBody : null;
+        PREFER[area].forEach(function (id) {
+          var x = BY_ID[id];
+          if (out.options.length >= 4 || !x || avoid[id] || (ex && id === ex.id) || !has(equipment, x.needs)) return;
+          if (out.options.some(function (o) { return o.name === x.name; })) return;
+          if (sameHalf ? !sameHalf[x.pattern] : lowerBody[x.pattern]) return;
+          if (ex && x.pattern === ex.pattern && RANK[x.id] > RANK[ex.id]) return;
+          out.options.push(show(x, 'Different move that trains the same area, usually easier on your ' + area));
+        });
+      }
       out.first = 'First ask what changed: how you slept, a different day of activity, or truly the new exercise. If it is the exercise, look at mobility first and build back up in the same pattern.';
       out.safety = SAFETY;
     }
@@ -787,7 +878,7 @@ var SSB = (function () {
   }
 
   return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, AUTHOR: AUTHOR, BYLINE: BYLINE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
-    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, DEMOS: DEMOS, LEARN: LEARN, CREDIT: CREDIT, build: build, calendar: calendar, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
+    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, _AVOID: AVOID, _RANK: RANK, DEMOS: DEMOS, LEARN: LEARN, CREDIT: CREDIT, build: build, calendar: calendar, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
 })();
 
 
