@@ -24,6 +24,39 @@ const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 // ChatGPT directory domain check. OpenAI shows a public token when the submission starts; paste it here. It is not a secret.
 const OPENAI_APPS_CHALLENGE = '';
 
+// Public setup and usage guide for the connector (directory documentation requirement). Served at / and /docs.
+const DOC_TOOLS = [
+  ['start_workout_interview', 'Returns the short interview: time per workout, days, home or gym, equipment, training history, goal, styles, injuries and a few optional questions.'],
+  ['build_workout_plan', 'Writes the 6 week plan: each workout with sets, reps, rest and demo links, a day one test, progression rules and a safety line.'],
+  ['swap_exercise', 'Finds a replacement for missing equipment, an easier or harder version, or a joint-friendly option when something hurts.'],
+  ['next_session_progression', 'Says what to do next time on one exercise from the reps you just got.'],
+  ['fit_workout_to_time', 'Resizes one workout to the minutes you have today (10 to 60).'],
+  ['add_plan_to_calendar', 'Turns the plan into weekly calendar events with reminders, an .ics file and Google Calendar links. Flags US holidays.'],
+  ['adjust_plan_for_life', 'Gives the rule for missed weeks, sickness, soreness, travel, short days, pain or a stall.'],
+  ['get_training_principles', 'Returns the coaching principles and the research behind the plans.'],
+  ['rate_workout_plan', 'Logs an anonymous too easy, just right or too hard rating for a plan. The only tool that writes anything.']
+];
+function docsPage(origin) {
+  const li = (a) => a.map((x) => '<li>' + x + '</li>').join('');
+  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + ': setup and help</title><meta name="description" content="How to add the free 30-Minute Coach workout plan connector to Claude or ChatGPT, what each tool does, example prompts and troubleshooting."><link rel="canonical" href="' + origin + '/docs"><meta name="author" content="' + esc(SSB.AUTHOR) + '">' + ICON_TAGS +
+    '<meta property="og:title" content="' + esc(SSB.NAME) + '"><meta property="og:image" content="' + origin + '/og.png"><meta name="twitter:card" content="summary_large_image">' +
+    '<body style="font:17px/1.6 sans-serif;max-width:680px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '. ' + esc(SSB.BYLINE) + '.</p>' +
+    '<p>A free MCP server that interviews you and writes a 6 week strength plan: 20, 30 or 45 minute workouts, 2 to 4 days a week, at home with any equipment or at a gym. No sign-in.</p>' +
+    '<h2>Set it up</h2><p>Server URL: <code>' + origin + '/mcp</code></p><ul>' +
+    li(['<b>Claude:</b> open Settings &gt; Connectors, choose Add custom connector, name it 30-Minute Coach and paste the server URL. Start a new chat and ask for a workout plan. On Team and Enterprise plans an Owner may need to add it first.',
+      '<b>ChatGPT and other MCP apps:</b> add the same URL wherever the app takes a remote MCP server.',
+      '<b>No AI app?</b> <a href="' + SSB.PAGE + '">Use it on the web</a>.']) + '</ul>' +
+    '<h2>Try these</h2><ol>' + li(['Build me a 30 minute workout plan for 3 days a week at home with just dumbbells.', 'I only have 15 minutes today. Shrink today\'s workout.', 'My knee hurts on lunges. Swap it for something else.', 'Put my workouts on my calendar at 6 AM starting Monday.', 'I missed two weeks. How do I get back on track?']) + '</ol>' +
+    '<h2>Tools</h2><ul>' + li(DOC_TOOLS.map(([n, d]) => '<code>' + n + '</code>: ' + d)) + '</ul>' +
+    '<h2>Troubleshooting</h2><ul>' + li(['<b>The AI doesn\'t use the tools:</b> check the connector is turned on for the chat, or name it: "Use 30-Minute Coach to build my plan."',
+      '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30 or 45). The message names the field, and the AI fixes it and calls again.',
+      '<b>"Too many requests":</b> the server limits bursts from one connection. Wait a minute and try again.',
+      '<b>Anything else:</b> email <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> with what you asked and what came back. Please leave out health details.']) + '</ul>' +
+    '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, ratings and return visits) with a random plan id, to improve the rules. No names, emails or IP addresses. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
+    '<h2>Safety</h2><p>General coaching education, not medical advice. Exercise carries a baseline level of risk, so check with your physician before starting any exercise routine. Stop for sharp pain, chest pain, dizziness or unusual breathlessness.</p>' +
+    '<p>Support: <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> &middot; Train &amp; Able, Rocklin, California</p></body></html>';
+}
+
 const STATIC = {
   '/favicon.ico': ['image/png', () => b64(ICONS.png32)],
   '/favicon.png': ['image/png', () => b64(ICONS.png32)],
@@ -141,8 +174,8 @@ export default {
       return new Response(APP_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...SEC, 'Cache-Control': 'public, max-age=300',
         'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://*.list-manage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action https://*.list-manage.com; frame-ancestors https://www.trainandable.net https://trainandable.net https://*.filesusr.com https://*.wixsite.com https://editor.wix.com" } });
     }
-    if (url.pathname === '/' || url.pathname === '') {
-      return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + '</title><link rel="canonical" href="' + SSB.PAGE + '"><meta name="author" content="' + esc(SSB.AUTHOR) + '">' + ICON_TAGS + '<meta property="og:title" content="' + esc(SSB.NAME) + '"><meta property="og:image" content="' + url.origin + '/og.png"><meta name="twitter:card" content="summary_large_image"><body style="font:17px/1.6 sans-serif;max-width:640px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '. ' + esc(SSB.BYLINE) + '.</p><p>A free MCP server that interviews you and writes a 20, 30 or 45 minute strength plan, 2 to 4 days a week, at home or in a gym.</p><p>Add this URL as a custom connector in Claude or ChatGPT: <code>' + url.origin + '/mcp</code></p><p><a href="' + SSB.PAGE + '">Use it on the web and see setup steps</a></p></body>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY', ...SEC } });
+    if (url.pathname === '/' || url.pathname === '' || url.pathname === '/docs') {
+      return new Response(docsPage(url.origin), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY', ...SEC } });
     }
     return new Response('Not found', { status: 404, headers: SEC });
   }

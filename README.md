@@ -41,6 +41,8 @@ Prompt: `workout_plan_interview` runs the interview for you.
 
 ## Connect
 
+Full setup and help page: https://workout-plan-generator.kyle-b04.workers.dev/docs
+
 Server URL (remote, no sign-in):
 
 ```
