@@ -6,3 +6,9 @@ SELECT equipment, COUNT(*) AS n FROM plans WHERE day >= '2027-01-01' GROUP BY 1 
 SELECT styles, COUNT(*) AS n FROM plans WHERE day >= '2027-01-01' GROUP BY 1 ORDER BY n DESC LIMIT 15;
 SELECT p.minutes, p.days, p.level, p.goal, f.rating, COUNT(*) AS n, ROUND(AVG(f.weeks_completed), 1) AS avg_weeks
   FROM feedback f JOIN plans p ON p.id = f.plan_id WHERE f.day >= '2027-01-01' GROUP BY 1,2,3,4,5 ORDER BY n DESC LIMIT 40;
+-- The v2 question (would a text or calendar version earn its cost?): do people come back, and do they finish weeks?
+SELECT client, COUNT(DISTINCT plan_id) AS plans_with_a_return FROM events WHERE day >= '2027-01-01' GROUP BY client;
+SELECT kind, COUNT(*) AS n, COUNT(DISTINCT plan_id) AS plans FROM events WHERE day >= '2027-01-01' GROUP BY kind;
+SELECT ROUND(100.0 * COUNT(DISTINCT e.plan_id) / (SELECT COUNT(*) FROM plans WHERE day >= '2027-01-01'), 1) AS pct_plans_came_back
+  FROM events e JOIN plans p ON p.id = e.plan_id WHERE p.day >= '2027-01-01' AND e.day > p.day;
+SELECT weeks_completed, COUNT(*) AS n FROM feedback WHERE day >= '2027-01-01' GROUP BY 1 ORDER BY 1;

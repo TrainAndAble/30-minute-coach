@@ -48,6 +48,11 @@ export function makeStore(db) {
           pick(a.level, ['new', 'some', 'experienced']), pick(a.training_age, ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years']), cs,
           pick(a.goal, ['health', 'muscle', 'strength']), listOf(a.equipment, Object.keys(SSB.EQUIPMENT)), listOf(a.styles, Object.keys(SSB.STYLES))).run();
     },
+    async logEvent(id, kind, client) {
+      // Return visits only: plan id, day, what they came back for. Nothing about the person.
+      if (!['fit', 'next', 'calendar', 'return'].includes(kind)) return;
+      await db.prepare('INSERT INTO events (plan_id, day, client, kind) VALUES (?1,?2,?3,?4)').bind(id, today(), client, kind).run();
+    },
     async logFeedback(id, rating, weeks, client) {
       await db.prepare('INSERT INTO feedback (plan_id, day, client, rating, weeks_completed) VALUES (?1,?2,?3,?4,?5)')
         .bind(id, today(), client, rating, Number.isInteger(weeks) ? Math.max(0, Math.min(12, weeks)) : null).run();
@@ -86,7 +91,7 @@ export default {
       return json(batch ? out : out[0]);
     }
 
-    if ((url.pathname === '/api/plan' || url.pathname === '/api/feedback') && request.method === 'POST') {
+    if ((url.pathname === '/api/plan' || url.pathname === '/api/feedback' || url.pathname === '/api/event') && request.method === 'POST') {
       const h = webCors(request);
       if (!h) return json({ ok: false }, 403, SEC);
       if (await limited(env, request, 'web')) return json({ ok: false }, 429, { ...h, 'Retry-After': '60' });
@@ -94,6 +99,10 @@ export default {
         const a = await readJson(request, 4 * 1024);
         if (!/^p_[0-9a-f]{12}$/.test(a.plan_id || '')) return json({ ok: false }, 400, h);
         if (url.pathname === '/api/plan') { if (store) await store.logPlan(a.plan_id, a, 'web'); }
+        else if (url.pathname === '/api/event') {
+          if (!['calendar', 'return'].includes(a.kind)) return json({ ok: false }, 400, h);
+          if (store) await store.logEvent(a.plan_id, a.kind, 'web');
+        }
         else {
           if (!['too_easy', 'just_right', 'too_hard'].includes(a.rating)) return json({ ok: false }, 400, h);
           if (store) await store.logFeedback(a.plan_id, a.rating, a.weeks_completed, 'web');

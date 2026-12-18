@@ -16,6 +16,9 @@ var SSB = (function () {
   var SITE = 'https://www.trainandable.net';
   var PAGE = SITE + '/workout-plan-generator';
   var BOOK = 'https://calendar.app.google/2cLFa5raXzEHimEp8';
+  /* Plain credit on every result: who wrote the rules and where the free tool lives. A source line, not an ad (directory rules, 12/18). */
+  var CREDIT = { tool: NAME, author: AUTHOR, publisher: 'Train & Able', url: PAGE, site: SITE,
+    line: 'Source: ' + NAME + '. ' + BYLINE + '. Free web version: ' + PAGE };
   var SAFETY = 'General coaching education, not medical advice. Stop for sharp or shooting pain, chest pain, dizziness or unusual breathlessness, and see a doctor or physical therapist. Dull, nagging discomfort at 5 out of 10 or worse for 2 weeks or more also means see a doctor or physical therapist.';
 
   /* Equipment. Floor, your bodyweight, a wall and a counter are always assumed. */
@@ -146,6 +149,102 @@ var SSB = (function () {
   ].map(function (r) { return { id: r[0], name: r[1], pattern: r[2], needs: r[3], level: r[4], cue: r[5], source: r[6] }; });
 
   var BY_ID = {}; LIB.forEach(function (x) { BY_ID[x.id] = x; });
+
+  /* Demo videos, checked 12/18 (each link opened and confirmed public and playable). Kyle's own Shorts first where one teaches the move,
+     then the OPEX Fitness exercise library, then NASM. Full table with channels and titles: demo-links.md. No link: band press overhead,
+     back widow, standing twist, march (plain enough without one). */
+  var DEMOS = {
+    box_squat: 'https://www.youtube.com/watch?v=eInxVS3h7fc',
+    air_squat: 'https://www.youtube.com/watch?v=iiKn5FiVUjI',
+    goblet_squat: 'https://www.youtube.com/watch?v=pEGfGwp6IEA',
+    cw_squat: 'https://www.youtube.com/watch?v=_8u1vEVSzQc',
+    pause_squat: 'https://www.youtube.com/watch?v=BwgftZE4w0U',
+    db_front_squat: 'https://www.youtube.com/watch?v=7CuKlSgu1B0',
+    leg_press: 'https://www.youtube.com/watch?v=B8KqmwdomoU',
+    back_squat: 'https://www.youtube.com/shorts/yqSvaiTV_JI',
+    front_squat: 'https://www.youtube.com/watch?v=ddJklKFk2yg',
+    glute_bridge: 'https://www.youtube.com/watch?v=szgXdRA2R6Y',
+    band_gm: 'https://www.youtube.com/watch?v=PWuRsRfnaFc',
+    db_rdl: 'https://www.youtube.com/watch?v=6USOovx8pYI',
+    back_ext: 'https://www.youtube.com/watch?v=ZaLvgeHC_54',
+    sl_bridge: 'https://www.youtube.com/watch?v=F0JMcMVxJAU',
+    hip_thrust: 'https://www.youtube.com/watch?v=XbIKVSp0Fm0',
+    sl_rdl: 'https://www.youtube.com/watch?v=pJewPISyHjw',
+    kb_swing: 'https://www.youtube.com/watch?v=8C56NDNZ1i4',
+    bb_rdl: 'https://www.youtube.com/watch?v=bT5OOBgY4bc',
+    bb_deadlift: 'https://www.youtube.com/watch?v=TN3DHmd1Fe8',
+    incline_pu: 'https://www.youtube.com/watch?v=E--Ls5QtFqI',
+    fist_incline_pu: 'https://www.youtube.com/watch?v=E--Ls5QtFqI',
+    db_floor_press: 'https://www.youtube.com/watch?v=jjlekYs1cfQ',
+    band_press: 'https://www.youtube.com/watch?v=CNr1ifvukjk',
+    machine_press: 'https://www.youtube.com/watch?v=wvQCsEBkEZ8',
+    slow_pu: 'https://www.youtube.com/watch?v=Olkjnp6-2Rs',
+    pushup: 'https://www.youtube.com/watch?v=Ql8PKKsDE70',
+    db_bench: 'https://www.youtube.com/watch?v=ZaDlbm8E8Tg',
+    feet_up_pu: 'https://www.youtube.com/watch?v=aq2xZxfrQlM',
+    bb_bench: 'https://www.youtube.com/shorts/nzQ9QI870Fc',
+    hk_db_press: 'https://www.youtube.com/watch?v=8xpPfUegY1k',
+    pike_pu: 'https://www.youtube.com/watch?v=XckEEwa1BPI',
+    db_ohp: 'https://www.youtube.com/watch?v=OM23fjJB3-0',
+    wall_walk: 'https://www.youtube.com/watch?v=YfEKoyZ9Ljw',
+    bb_ohp: 'https://www.youtube.com/watch?v=I7ND5OficOo',
+    prone_yt: 'https://www.youtube.com/watch?v=ax9Gg8djfig',
+    db_row: 'https://www.youtube.com/watch?v=_LJQDmOcTbE',
+    band_row: 'https://www.youtube.com/watch?v=j7ABJGauUEk',
+    cable_row: 'https://www.youtube.com/watch?v=4ZbqM_gcgAI',
+    trx_row: 'https://www.youtube.com/watch?v=B90sF7dbP04',
+    cs_db_row: 'https://www.youtube.com/watch?v=0-DXJiceG-0',
+    inverted_row: 'https://www.youtube.com/watch?v=B90sF7dbP04',
+    floor_pulldown: 'https://www.youtube.com/watch?v=keErJXdp2lE',
+    band_pulldown: 'https://www.youtube.com/watch?v=MDAk3N1wEfI',
+    lat_pulldown: 'https://www.youtube.com/watch?v=ShqtJk37UPM',
+    dead_hang: 'https://www.youtube.com/watch?v=0Bx_Ap7-EwU',
+    neg_pullup: 'https://www.youtube.com/watch?v=P_BlLZAMjsw',
+    chinup: 'https://www.youtube.com/watch?v=jgFel4wZl3I',
+    split_squat_bottom: 'https://www.youtube.com/watch?v=Py2Qeg-D5T0',
+    ip_rev_lunge: 'https://www.youtube.com/watch?v=riVwQa0N-SU',
+    step_up: 'https://www.youtube.com/watch?v=RRuWVDefORg',
+    split_squat: 'https://www.youtube.com/watch?v=Py2Qeg-D5T0',
+    db_rev_lunge: 'https://www.youtube.com/watch?v=Q2k3kYbtOcI',
+    lateral_lunge: 'https://www.youtube.com/watch?v=At9MCuYtvBU',
+    bss: 'https://www.youtube.com/watch?v=3fxmRoIE_fk',
+    carry_lunge: 'https://www.youtube.com/watch?v=8fZxWTiIJWo',
+    plank: 'https://www.youtube.com/watch?v=ao5nY7lb088',
+    dead_bug: 'https://www.youtube.com/watch?v=-VykQ1HD0Vw',
+    reach_march: 'https://www.youtube.com/watch?v=fzuxbZSW3UA',
+    side_plank: 'https://www.youtube.com/watch?v=tbWPBOgju9g',
+    pallof: 'https://www.youtube.com/watch?v=suXbr509tFQ',
+    cable_pallof: 'https://www.youtube.com/watch?v=syYBcVbEAFk',
+    side_plank_rot: 'https://www.youtube.com/watch?v=OMc5f_JUDUU',
+    crunch: 'https://www.youtube.com/watch?v=7O-92oLP0w0',
+    knee_tuck: 'https://www.youtube.com/shorts/R_K7c9l3Htc',
+    situp: 'https://www.youtube.com/watch?v=f9Yi_74xF_c',
+    v_up: 'https://www.youtube.com/shorts/51Sxqi5p__Q',
+    reverse_plank: 'https://www.youtube.com/watch?v=_oFQ3G5iwtc',
+    superman: 'https://www.youtube.com/watch?v=W8vlZfmxOpM',
+    bext_hold: 'https://www.youtube.com/watch?v=ZaLvgeHC_54',
+    backpack_carry: 'https://www.youtube.com/shorts/eNUr8OWoZ8o',
+    suitcase_carry: 'https://www.youtube.com/shorts/eNUr8OWoZ8o',
+    farmer_carry: 'https://www.youtube.com/watch?v=vW81EITekU0',
+    jacks: 'https://www.youtube.com/watch?v=epb5qMcLoJs',
+    climbers: 'https://www.youtube.com/watch?v=0Smb04SpyhU',
+    jump_rope: 'https://www.youtube.com/watch?v=FDwiTmxE_Qo',
+    burpee: 'https://www.youtube.com/watch?v=Ozqwsv3kggA'
+  };
+  var KYLE_DEMOS = { back_squat: 1, bb_bench: 1, knee_tuck: 1, v_up: 1, backpack_carry: 1, suitcase_carry: 1 };
+  function demo(id) { return DEMOS[id] || null; }
+
+  /* Teach the why in plain words, with Coach Kyle's own Shorts (checked 12/18). */
+  var LEARN = [
+    { topic: 'Why each rep is slow on the way down', text: 'Lower for about 3 seconds, then stand or press with intent. Control makes light home weights work hard and keeps joints happy.', video: 'https://www.youtube.com/shorts/Mmkkct7T0do' },
+    { topic: 'Why you warm up', text: 'Five minutes of easy movement, then the patterns you are about to use, gets you moving better on the first set, not the third.', video: 'https://www.youtube.com/shorts/Ip8YzED1hEs' },
+    { topic: 'How hard each set should feel', text: 'Stop with 1 to 3 good reps left. Hard enough to count, not so hard you dread the next workout.', video: 'https://www.youtube.com/shorts/lWUOo9PFKC4' },
+    { topic: 'How to keep progressing', text: 'Hit the top of the rep range on every set, then make the smallest weight jump you can. Small jumps add up.', video: 'https://www.youtube.com/shorts/qXsm7mjDlao' },
+    { topic: 'Why week 6 is lighter', text: 'A lighter week lets your body catch up on the work you did, so week 7 starts stronger.', video: 'https://www.youtube.com/shorts/jpTx4OmfjZg' },
+    { topic: 'Short on time', text: 'A short workout beats no workout. Do the first pair and go.', video: 'https://www.youtube.com/shorts/-Jfm9XBhI1M' },
+    { topic: 'Missed a workout', text: 'One missed workout undoes nothing. Pick up with the next one on your list.', video: 'https://www.youtube.com/shorts/IktZtyNsHp8' }
+  ];
+
 
   var LEVELS = {
     new: { max: 1, label: 'New, or back after 3 or more months off' },
@@ -382,7 +481,7 @@ var SSB = (function () {
           if (!ex) return null;
           var r = reps(ex, goal, level, pi);
           var e = easier(ex, equipment)[0], h = harder(ex, equipment)[0];
-          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: ex.cue, easier: e ? e.name : null, harder: h ? h.name : null };
+          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: ex.cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
         }).filter(Boolean);
         return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
       });
@@ -395,7 +494,7 @@ var SSB = (function () {
       var s = { day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
         format: circuit ? 'circuit' : 'supersets',
         cooldown: styles.indexOf('mobility') >= 0 ? 'Mobility: 1 minute each pec stretch, pigeon pose each side, saddle stretch and a slow toe touch (about 5 minutes; do it after the session or that evening)'
-          : (sm >= 45 ? '2 minutes easy cardio, then 1 minute each pec stretch, pigeon pose and saddle stretch' : '1 minute easy walk and a pec stretch') };
+          : (sm >= 45 ? '1 minute easy cardio, 30 seconds each pec stretch and pigeon pose, then 1 minute of box breathing lying on your back (in 5 seconds, hold 5, out 5, hold 5)' : '1 minute: walk it off, then 4 slow box breaths (in 5 seconds, hold 5, out 5, hold 5)') };
       s.estimated_minutes = minutesFor(s, t, t.rounds);
       Object.defineProperty(s, '_t', { value: t, enumerable: false });
       return s;
@@ -406,6 +505,7 @@ var SSB = (function () {
         if (s.pairs[k].rounds > 2) { s.pairs[k].rounds--; s.estimated_minutes = minutesFor(s, s._t, s._t.rounds); }
       }
     });
+    if (place === 'home' && equipment.indexOf('db') < 0 && equipment.indexOf('barbell') < 0) notes.push('No weights? A backpack with books, a gallon water jug or a full laundry detergent bottle works for squats, rows, carries and swings.');
     var offDays = days === 2 ? 'Walk on 2 or 3 of your off days.' : 'Walk on your off days.';
     return {
       tool: NAME, version: VERSION,
@@ -416,6 +516,7 @@ var SSB = (function () {
         circuit ? 'Run the whole workout as a circuit: every move once, back to back with short rests, then repeat for the rounds listed. Same moves, less waiting.'
           : 'Do each pair as a superset: one set of the first move, rest, one set of the second move, rest, then repeat for the rounds listed.',
         (circuit ? 'Rest ' + t.restText + '.' : 'Rest ' + t.restText + ' after each move.') + ' Rest lets the next set look as good as the first.',
+        'Lower every rep in about 3 seconds, then lift with intent. Control is what makes light weights and bodyweight work.',
         'Run the same workouts for all six weeks. Coach Kyle: "the boring stuff works."',
         offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
       ],
@@ -428,12 +529,14 @@ var SSB = (function () {
       weeks: WEEKS.map(function (w) { var x = (input.stress === 'high' && w.week === 5) ? WEEKS[3] : w; return { week: w.week, focus: w.week === 5 && x !== w ? 'Build (stress is high, so no extra push)' : w.focus, effort: x.effort, rounds: Math.max(1, t.rounds + w.roundsDelta) }; }),
       lifestyle: life,
       progression: progressionRules(),
+      learn: LEARN,
       research: RESEARCH,
       when_life_happens: LIFE_SHORT,
       after_week_6: 'Start the six weeks again with the harder version of each move, or the heavier weights you earned. Coach Kyle: "Be persistent in your goals but flexible with your methods."',
       safety: SAFETY,
       coach: 'Want a coach to check your form by video and adjust this as life changes? Book a free call with Kyle: ' + BOOK,
-      more: PAGE
+      more: PAGE,
+      credit: CREDIT
     };
   }
 
@@ -524,7 +627,62 @@ var SSB = (function () {
     var key = String(situation || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
     var hit = LIFE[key];
     if (!hit) return { error: 'Unknown situation. Use one of: ' + Object.keys(LIFE).join(', '), situations: Object.keys(LIFE) };
-    return { situation: key, title: hit.title, rule: hit.rule, source: hit.source, safety: SAFETY, coach: 'If life keeps getting in the way, a coach adjusts the plan with you: ' + BOOK };
+    return { situation: key, title: hit.title, rule: hit.rule, source: hit.source, safety: SAFETY, credit: CREDIT };
+  }
+
+  /* Add to calendar. Builds an .ics file in the person's own browser or AI assistant: one weekly event per workout for 6 weeks,
+     at the time they pick, with a reminder before it. Nothing is sent to or stored by us. */
+  var WEEKDAY = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6, Sunday: 0 };
+  var ICS_DAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function icsText(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+  function fold(line) { var out = []; while (line.length > 74) { out.push(line.slice(0, 74)); line = ' ' + line.slice(74); } out.push(line); return out.join('\r\n'); }
+  function sessionText(s) {
+    var L = ['Warm-up: ' + s.warmup.join('; ') + '.'];
+    s.pairs.forEach(function (pr) {
+      L.push(pr.label + '. ' + pr.rounds + ' rounds, rest ' + s.rest + ':');
+      pr.moves.forEach(function (m) { L.push('- ' + m.name + ': ' + m.reps + (m.demo ? ' (demo: ' + m.demo + ')' : '')); });
+    });
+    if (s.finisher) L.push('Finisher: ' + s.finisher.text);
+    L.push('Cooldown: ' + s.cooldown + '.');
+    return L.join('\n');
+  }
+  function calendar(plan, opts) {
+    opts = opts || {};
+    var time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(opts.time || '06:00')) || [0, '6', '00'];
+    var start = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(opts.start_date || ''));
+    var base = start ? new Date(Date.UTC(+start[1], +start[2] - 1, +start[3])) : null;
+    if (!base) { var n = new Date(); base = new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate() + 1)); }
+    var remind = Math.max(0, Math.min(120, parseInt(opts.reminder_minutes == null ? 15 : opts.reminder_minutes, 10) || 0));
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    var events = plan.sessions.map(function (s, i) {
+      var wd = WEEKDAY[s.day], d = new Date(base.getTime());
+      while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() + 1);
+      var date = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+      var hh = +time[1], mm = +time[2], endMin = hh * 60 + mm + s.minutes;
+      return { title: s.name + ' (' + s.minutes + ' min)', day: s.day, first_date: date, start_time: pad(hh) + ':' + pad(mm),
+        end_time: pad(Math.floor(endMin / 60) % 24) + ':' + pad(endMin % 60), minutes: s.minutes, repeat: 'Weekly on ' + s.day + ', 6 times',
+        reminder_minutes_before: remind, details: sessionText(s) + '\n\nYour full plan: ' + PAGE + '\n' + SAFETY };
+    });
+    var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Train & Able//30-Minute Coach//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    events.forEach(function (e, i) {
+      var ds = e.first_date.replace(/-/g, ''), st = e.start_time.replace(':', '') + '00', en = e.end_time.replace(':', '') + '00';
+      L.push('BEGIN:VEVENT', 'UID:30mc-' + (plan.plan_id || 'plan') + '-' + i + '@trainandable.net', 'DTSTAMP:' + stamp,
+        'DTSTART:' + ds + 'T' + st, 'DURATION:PT' + e.minutes + 'M', 'RRULE:FREQ=WEEKLY;COUNT=6;BYDAY=' + ICS_DAY[WEEKDAY[e.day]],
+        fold('SUMMARY:' + icsText(e.title)), fold('DESCRIPTION:' + icsText(e.details)), 'URL:' + PAGE);
+      if (remind > 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', fold('DESCRIPTION:' + icsText(e.title + ' starts in ' + remind + ' minutes')), 'TRIGGER:-PT' + remind + 'M', 'END:VALARM');
+      L.push('END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    var g = events.map(function (e) {
+      var p = e.first_date.split('-'), hm = e.start_time.split(':');
+      var a = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], +hm[0], +hm[1])), b = new Date(a.getTime() + e.minutes * 60000);
+      function g(x) { return x.getUTCFullYear() + pad(x.getUTCMonth() + 1) + pad(x.getUTCDate()) + 'T' + pad(x.getUTCHours()) + pad(x.getUTCMinutes()) + '00'; }
+      var ds = g(a).slice(0, 8), st = g(a).slice(9), en = g(b);
+      return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + ds + 'T' + st + '/' + en +
+        '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;COUNT=6') + '&details=' + encodeURIComponent(e.details.slice(0, 1500));
+    });
+    return { events: events, ics: L.join('\r\n') + '\r\n', google_links: g, note: 'Times are your local time. Each workout repeats weekly for 6 weeks.', credit: CREDIT };
   }
 
   /* Pain-specific squat and lunge picks are Kyle's (training-methodology.md). */
@@ -570,11 +728,11 @@ var SSB = (function () {
     else list = options(pattern, equipment, input.level || 'some');
     if (ex) list = list.filter(function (x) { return x.id !== ex.id; });
     var out = { matched: ex ? ex.name : null, pattern: PATTERNS[pattern], reason: reason,
-      options: list.slice(0, 4).map(function (x) { return { name: x.name, cue: x.cue, needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; }) };
+      options: list.slice(0, 4).map(function (x) { return { name: x.name, cue: x.cue, demo: demo(x.id), needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; }), credit: CREDIT };
     if (reason === 'discomfort') {
       var area = String(input.area || '').toLowerCase();
       var pick1 = DISCOMFORT[area] && DISCOMFORT[area][pattern];
-      if (pick1 && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift({ name: BY_ID[pick1].name, cue: BY_ID[pick1].cue, needs: BY_ID[pick1].needs.map(function (n) { return EQUIPMENT[n]; }), why: 'Coach Kyle\'s pick for ' + area });
+      if (pick1 && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift({ name: BY_ID[pick1].name, cue: BY_ID[pick1].cue, demo: demo(pick1), needs: BY_ID[pick1].needs.map(function (n) { return EQUIPMENT[n]; }), why: 'Coach Kyle\'s pick for ' + area });
       out.first = 'First ask what changed: how you slept, a different day of activity, or truly the new exercise. If it is the exercise, look at mobility first and build back up in the same pattern.';
       out.safety = SAFETY;
     }
@@ -607,7 +765,7 @@ var SSB = (function () {
     else if (anyLow) { decision = input.missed_last_time ? 'drop' : 'hold'; text = input.missed_last_time ? 'Second session short of the range: drop the weight about 10 percent or use the easier version, then build back.' : 'Keep the same weight next time and aim for one more rep on each set.'; }
     else { decision = 'add_reps'; text = 'Same weight, aim for one more rep on each set next time.'; }
     if (pain === 'dull') text += ' Dull discomfort: usually fine to continue. If it sits at 5 out of 10 or worse for 2 weeks, see a doctor or physical therapist.';
-    return Object.assign(res, { decision: decision, next_time: text, rule: 'Coach Kyle: "make the smallest weight increase possible. This keeps the joints happy and ensures they\'ve earned the right to increase."' });
+    return Object.assign(res, { credit: CREDIT, decision: decision, next_time: text, rule: 'Coach Kyle: "make the smallest weight increase possible. This keeps the joints happy and ensures they\'ve earned the right to increase."' });
   }
 
   function principles() {
@@ -624,12 +782,12 @@ var SSB = (function () {
       rules: ['Full body, one move from each main pattern: squat, push, pull, hinge, lunge, core.', 'Supersets pair moves that do not compete: squat with pull, hinge with push, core with lunge.',
         'Start at 2 to 3 days a week and build.', 'Same workouts for six weeks, then reassess.', 'First month: do less than you think.',
         'Warm up 5 to 15 minutes, general to specific, low to high intensity.', 'The other 163 hours matter more: sleep, food, 7,000 steps, screens off 2 hours before bed.'],
-      page: PAGE, book: BOOK, safety: SAFETY
+      learn: LEARN, page: PAGE, safety: SAFETY, credit: CREDIT
     };
   }
 
   return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, AUTHOR: AUTHOR, BYLINE: BYLINE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
-    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, build: build, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
+    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, DEMOS: DEMOS, LEARN: LEARN, CREDIT: CREDIT, build: build, calendar: calendar, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
 })();
 
 

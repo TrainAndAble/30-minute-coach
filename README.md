@@ -4,7 +4,7 @@ Built by Kyle Krancher, strength coach and founder of [Train & Able](https://www
 
 30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts, 2 to 4 days a week, at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
 
-No sign-in. No API key. Nothing personal stored.
+No sign-in. No API key. Nothing personal stored. Every exercise links to a demo video, and each plan teaches the why in plain words.
 
 ## What it does
 
@@ -23,6 +23,7 @@ Ask your AI assistant for things like:
 | `build_workout_plan` | A full 6-week plan: warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown, week-by-week effort guide, baseline test, progression rules |
 | `swap_exercise` | Same-pattern swaps for your equipment, easier or harder versions, joint-friendly picks for knees, back or hips |
 | `fit_workout_to_time` | Resizes today's workout to the minutes you have, 10 to 60, with the same moves |
+| `add_plan_to_calendar` | Puts each workout on your calendar weekly for 6 weeks at the time you pick, with a reminder and the workout in the event (.ics file and Google Calendar links; nothing saved) |
 | `next_session_progression` | What to do next time from the reps you got: smallest weight jump, more reps, slower lowering, hold, or back off |
 | `adjust_plan_for_life` | Missed weeks, back after time off, sore, sick, 10 minutes only, traveling, pain, stalls |
 | `get_training_principles` | The coach's principles and the research behind the plans |
@@ -58,7 +59,7 @@ Local (stdio), Node 18 or newer:
 - Every input is checked against a fixed list or a short length limit; requests are size-capped and rate-limited.
 - Zero runtime dependencies.
 
-Only coarse plan answers (minutes, days, place, level, goal, equipment, styles) and ratings are logged, with a random plan id, to improve the rules. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
+Only coarse plan answers (minutes, days, place, level, training history, goal, equipment, styles), ratings, and return visits (the random plan id, the day, and whether they came back to resize a workout, progress or add it to a calendar) are logged, to improve the rules. Calendar times are never sent to the server from the web tool. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
 
 ## Safety
 

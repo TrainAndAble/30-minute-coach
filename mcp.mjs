@@ -106,6 +106,13 @@ export const TOOLS = [
     annotations: ro('Fit today\'s workout to the time you have')
   },
   {
+    name: 'add_plan_to_calendar',
+    title: 'Put the workouts on their calendar',
+    description: 'Turns their plan into calendar events: one weekly event per workout for 6 weeks, at the time they pick, with a reminder before it and the full workout in the event notes. Returns the events (so you can add them with a calendar tool if you have one), an .ics file they can import, and Google Calendar links. Nothing is saved on our side. Pass the same plan answers used for build_workout_plan plus start_date and time.',
+    inputSchema: { type: 'object', properties: {}, required: ['time'], additionalProperties: false },
+    annotations: ro('Put the workouts on their calendar')
+  },
+  {
     name: 'adjust_plan_for_life',
     title: 'Adjust the plan when life happens',
     description: 'Gives the rule for getting back on track: missed one week, missed 2 to 3 weeks, back after a month or more off, sore, sick (above or below the neck), only 10 to 15 minutes today, traveling, pain, or a stall. Use when someone says they fell off, got sick, are traveling or are short on time.',
@@ -145,10 +152,22 @@ export const TOOLS = [
 {
   const build = TOOLS.find((x) => x.name === 'build_workout_plan');
   const fit = TOOLS.find((x) => x.name === 'fit_workout_to_time');
+  const planId = { type: 'string', pattern: '^p_[0-9a-f]{12}$', description: 'Optional plan_id from build_workout_plan, so anonymous counts show people coming back. Nothing else is stored.' };
   fit.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
     workout: { type: 'string', maxLength: 20, description: 'Which workout: A, B, C, Lower A, Upper B, or a weekday like Wednesday. Default the first.' },
-    minutes_today: { type: 'integer', minimum: 10, maximum: 60, description: 'Minutes they have today, warm-up included.' }
+    minutes_today: { type: 'integer', minimum: 10, maximum: 60, description: 'Minutes they have today, warm-up included.' },
+    plan_id: planId
   });
+  const cal = TOOLS.find((x) => x.name === 'add_plan_to_calendar');
+  cal.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
+    start_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First week to start, YYYY-MM-DD. Default tomorrow.' },
+    time: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$', description: 'Local start time, 24 hour HH:MM, like 06:30.' },
+    reminder_minutes: { type: 'integer', minimum: 0, maximum: 120, description: 'Minutes before each workout to remind them. Default 15. 0 for none.' },
+    plan_id: planId
+  });
+  const nx = TOOLS.find((x) => x.name === 'next_session_progression');
+  nx.inputSchema.properties.plan_id = planId;
+  for (const t of TOOLS) if (t.name !== 'build_workout_plan' && t.inputSchema.properties.plan_id && !t.inputSchema.required?.includes('plan_id')) t.inputSchema.properties.plan_id = planId;
 }
 
 export const PROMPTS = [
@@ -179,7 +198,7 @@ export function planMarkdown(p) {
     L.push('Warm-up: ' + s.warmup.join('; ') + '.');
     s.pairs.forEach((pr) => {
       L.push('', '**' + pr.label + '. ' + pr.rounds + ' rounds, rest ' + s.rest + '**');
-      pr.moves.forEach((m, i) => L.push((i + 1) + '. ' + m.name + ': ' + m.reps + '. ' + m.cue + (m.easier ? ' Easier: ' + m.easier + '.' : '') + (m.harder ? ' Harder: ' + m.harder + '.' : '')));
+      pr.moves.forEach((m, i) => L.push((i + 1) + '. ' + m.name + ': ' + m.reps + '. ' + m.cue + (m.demo ? ' [Watch the demo](' + m.demo + ').' : '') + (m.easier ? ' Easier: ' + m.easier + '.' : '') + (m.harder ? ' Harder: ' + m.harder + '.' : '')));
     });
     if (s.finisher) L.push('', 'Finisher: ' + s.finisher.text);
     L.push('', 'Cooldown: ' + s.cooldown + '.');
@@ -188,8 +207,16 @@ export function planMarkdown(p) {
   L.push('', '## How to progress', ...p.progression.map((x) => '- ' + x));
   L.push('', '## When life happens', ...p.when_life_happens.map((x) => '- ' + x));
   L.push('', '## After week 6', p.after_week_6);
+  if (p.learn) L.push('', '## Learn as you go', ...p.learn.map((x) => '- **' + x.topic + ':** ' + x.text + ' [Coach Kyle explains](' + x.video + ')'));
   L.push('', '## Why it works', ...p.research.map((x) => '- ' + x));
-  L.push('', p.coach, 'Printable version and email check-ins: ' + p.more, '', '_' + p.safety + '_');
+  L.push('', 'Printable version, a workout log and email check-ins: ' + p.more, '', '_' + p.safety + '_', '', p.credit.line);
+  return L.join('\n');
+}
+
+export function calendarMarkdown(c) {
+  const L = ['# Your workouts on the calendar', c.note, ''];
+  c.events.forEach((e, i) => L.push('- **' + e.title + ':** ' + e.day + 's at ' + e.start_time + ' to ' + e.end_time + ', starting ' + e.first_date + ', 6 weeks, reminder ' + e.reminder_minutes_before + ' minutes before. [Add to Google Calendar](' + c.google_links[i] + ')'));
+  L.push('', 'Apple or Outlook calendar: save the text below as 30mc-workouts.ics and open it.', '', '```', c.ics.trim(), '```', '', c.credit.line);
   return L.join('\n');
 }
 
@@ -211,6 +238,10 @@ function clean(args) {
   return out;
 }
 
+async function logEvent(store, id, kind, client) {
+  if (store && store.logEvent && /^p_[0-9a-f]{12}$/.test(String(id || ''))) await store.logEvent(id, kind, client).catch(() => {});
+}
+
 export async function callTool(name, args, store, client) {
   args = clean(args);
   switch (name) {
@@ -224,8 +255,13 @@ export async function callTool(name, args, store, client) {
       return plan;
     }
     case 'swap_exercise': return SSB.swap(args);
-    case 'fit_workout_to_time': return SSB.fitToday(args);
-    case 'next_session_progression': return SSB.next(args);
+    case 'fit_workout_to_time': { await logEvent(store, args.plan_id, 'fit', client); return SSB.fitToday(args); }
+    case 'next_session_progression': { await logEvent(store, args.plan_id, 'next', client); return SSB.next(args); }
+    case 'add_plan_to_calendar': {
+      await logEvent(store, args.plan_id, 'calendar', client);
+      const plan = SSB.build(args); plan.plan_id = /^p_[0-9a-f]{12}$/.test(String(args.plan_id || '')) ? args.plan_id : null;
+      return SSB.calendar(plan, args);
+    }
     case 'adjust_plan_for_life': return SSB.adjust(args.situation);
     case 'get_training_principles': return Object.assign(SSB.principles(), { research: SSB.RESEARCH });
     case 'rate_workout_plan': {
@@ -240,6 +276,7 @@ export async function callTool(name, args, store, client) {
 
 function textFor(name, out) {
   if (name === 'build_workout_plan' && !out.error) return planMarkdown(out);
+  if (name === 'add_plan_to_calendar' && !out.error) return calendarMarkdown(out);
   return JSON.stringify(out, null, 2);
 }
 
