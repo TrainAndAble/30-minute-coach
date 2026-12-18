@@ -554,11 +554,8 @@ var SSB = (function () {
         'Run the same workouts for all six weeks. Coach Kyle: "the boring stuff works."',
         offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
       ],
-      baseline_test: {
-        when: 'Week 1, first workout, right after the warm-up. Retest at the end of week 6.',
-        test: baselineTest(level, equipment, injuries, lowImpact, screen || !!input.postpartum),
-        why: 'An early win keeps you going. Coach Kyle: "You start because you know you need to change, but you stay because you see it happening day in and day out."'
-      },
+      baseline_test: baselineTest({ level: level, trainingAge: input.training_age, age: input.age_range, equipment: equipment, injuries: injuries, lowImpact: lowImpact,
+        gentle: screen || !!input.postpartum, weight: (w >= 70 && w <= 700) ? w : null, minutes: minutes }),
       sessions: sessions,
       weeks: WEEKS.map(function (w) { var x = (input.stress === 'high' && w.week === 5) ? WEEKS[3] : w; return { week: w.week, focus: w.week === 5 && x !== w ? 'Build (stress is high, so no extra push)' : w.focus, effort: x.effort, rounds: Math.max(1, t.rounds + w.roundsDelta) }; }),
       lifestyle: life,
@@ -593,6 +590,8 @@ var SSB = (function () {
     { id: 'history', q: 'Your training so far', type: 'group', fields: [
       { id: 'training_age', q: 'How long have you trained consistently?', type: 'one', options: { none: 'Not yet, or not for a while', under_3_months: 'Under 3 months', '3_to_12_months': '3 to 12 months', '1_to_3_years': '1 to 3 years', '3_plus_years': '3 years or more' } },
       { id: 'current_sessions', q: 'How many workouts a week are you doing right now?', type: 'one', options: { 0: 'None', 1: '1 or 2', 3: '3 or 4', 5: '5 or more' } }] },
+    { id: 'age', q: 'Your age range (optional)', type: 'group', optional: true, why: 'Only used to pick your check-in tests and how often to retest. Never saved.', fields: [
+      { id: 'age_range', q: 'Age range', type: 'one', options: { under_45: 'Under 45', '45_to_59': '45 to 59', '60_plus': '60 or older' } }] },
     { id: 'goal', q: 'What matters most right now?', type: 'one', options: GOALS },
     { id: 'styles', q: 'What kind of training do you enjoy? Pick any.', type: 'many', options: STYLES, why: 'You do more of what you like.' },
     { id: 'injury', q: 'Anything that bothers you?', type: 'group', why: 'I swap moves to work around it. None of this is saved.', fields: [
@@ -634,17 +633,60 @@ var SSB = (function () {
     };
   }
 
-  /* Day one test. Kyle: any low-skill, countable, repeatable test. Scaled by training history (Kyle review 12/18):
-     a year or more of training gets a loaded test it will not max out in a few weeks; everyone else gets the 3 minute test. */
-  function baselineTest(level, equipment, injuries, lowImpact, gentle) {
-    var hurt = function (a) { return injuries.indexOf(a) >= 0; };
-    if (level === 'experienced' && !gentle) {
-      if (equipment.indexOf('db') >= 0 && !hurt('knees') && !hurt('back') && !hurt('hips'))
-        return 'Goblet squat: as many clean reps as you can in one set, with one dumbbell you could squat about 20 times fresh. Stop at the first rep that breaks form. Write down the weight and the reps, and retest with the same weight.';
-      if (!hurt('wrists') && !hurt('shoulders'))
-        return 'Push-ups: as many clean reps as you can in one set (chest to a fist height off the floor, body in one line). Stop at the first rep that breaks form. Write the number down and retest the same way.';
+  /* Day one and check-in tests by training age (Kyle 12/18: map approved; 20-rep max goblet squat at 3 years+, a good score
+     is half your bodyweight; use an optional age range). Retest timing follows the stage: newer trainees and people 60+
+     every 3 weeks, everyone else at the end of the 6 weeks, the loaded test about every 12 weeks (8 from 45 to 59).
+     People 60+ get no all-out test. Every test: low skill, countable, done the same way each time. */
+  var ABOUT_TESTS = [
+    'Maxing out is not the only way to see progress. More work at the same weight, the same workout in less time, cleaner reps, a lower resting heart rate, more energy and how your clothes fit all count.',
+    'These are check-in tests, not tryouts. You do the same test the same way every few weeks and only race your last number. They are low risk, they show whether the plan is working, and they tell you when to change it: a number that climbs says keep going, and one that stalls after a full six weeks says change one thing.',
+    'Coach Kyle tested his squat max constantly early on, "which didn\'t help me grow." Train with a number to shoot for instead.'
+  ];
+  function baselineTest(o) {
+    var hurt = function (a) { return o.injuries.indexOf(a) >= 0; };
+    var hasDb = o.equipment.indexOf('db') >= 0, lowerOk = !hurt('knees') && !hurt('back') && !hurt('hips'), upperOk = !hurt('wrists') && !hurt('shoulders');
+    var count = o.lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.'
+      : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.';
+    var front = 'Front plank on your forearms: hold with clean form, up to 60 seconds. Write down your time.';
+    var side = 'Side plank on your forearm: hold each side with clean form, up to 90 seconds a side.';
+    var rev = 'Reverse plank: hold with clean form, up to 60 seconds.';
+    var push = 'Push-ups: as many clean reps as you can in one set (use the incline version if you need to). Stop at the first rep that breaks form.';
+    var t = { when: 'Week 1, first workout, right after the warm-up.', test: count, score_hint: 'Your 3 minute count', more: [], retest_weeks: [6], retest: '', about: ABOUT_TESTS,
+      why: 'An early win keeps you going. Coach Kyle: "You start because you know you need to change, but you stay because you see it happening day in and day out."' };
+    if (o.age === '60_plus') {
+      t.test = 'Chair stand: sit all the way down and stand all the way up from a sturdy chair, arms crossed, as many times as you can in 30 seconds at a steady pace. Write the number down.';
+      t.score_hint = 'Chair stands in 30 seconds';
+      t.more = ['Front plank on your forearms, or with your hands on a counter: hold with clean form, up to 60 seconds.'];
+      t.retest_weeks = [3, 6];
+      t.retest = 'Retest at the end of week 3 and week 6, same chair, same setup. Steady and controlled beats all-out at this stage.';
+    } else if (o.gentle || o.level === 'new') {
+      t.more = [front];
+      t.retest_weeks = [3, 6];
+      t.retest = 'Retest at the end of week 3 and week 6. Early on your numbers move fast, so checking every few weeks keeps the wins coming.';
+    } else if (o.level === 'some') {
+      t.more = [front, side].concat(upperOk ? [push] : []);
+      t.retest = 'Retest everything at the end of week 6.';
+    } else {
+      var loaded = hasDb && lowerOk;
+      if (loaded && o.trainingAge === '3_plus_years') {
+        t.test = 'Goblet squat 20-rep max: work up over 2 or 3 sets to the heaviest dumbbell you can goblet squat for 20 clean reps in one set, resting about 3 minutes between tries. Stop a set at the first rep that breaks form. Write down the weight.';
+        t.score_hint = 'Heaviest dumbbell for 20 clean reps';
+        t.target = 'A good score is a dumbbell about half your bodyweight' + (o.weight ? ': for you, about ' + (Math.round(o.weight / 2 / 5) * 5) + ' lb.' : '.');
+      } else if (loaded) {
+        t.test = 'Goblet squat: as many clean reps as you can in one set, with one dumbbell you could squat about 20 times fresh. Stop at the first rep that breaks form. Write down the weight and the reps, and retest with the same weight.';
+        t.score_hint = 'Reps, and the dumbbell weight';
+      } else if (upperOk) {
+        t.test = push + ' Write the number down and retest the same way.';
+        t.score_hint = 'Clean push-ups in one set';
+      }
+      t.more = (t.test === count ? [] : [count]).concat([front, rev, side]);
+      var gap = o.age === '45_to_59' ? 8 : 12;
+      t.retest = t.test === count ? 'Retest everything at the end of week 6.'
+        : 'Retest the count and the planks at the end of week 6. Retest the ' + (/push/i.test(t.score_hint) ? 'push-ups' : 'goblet squat') + ' about every ' + gap + ' weeks; strength moves slower once you have trained a while, so a longer gap shows real change.';
+      if (o.age === '45_to_59') t.retest += ' From your mid 40s, holding your numbers steady is a win too.';
     }
-    return lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.' : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.';
+    if (o.minutes <= 20 && t.more.length) t.more_note = 'On 20 minute days, do the extra tests on an off day so your workout stays on time.';
+    return t;
   }
 
   function progressionRules() {

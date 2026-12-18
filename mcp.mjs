@@ -19,7 +19,7 @@ export const TOOLS = [
   {
     name: 'start_workout_interview',
     title: 'Start the workout plan interview',
-    description: 'Returns the short interview (time per workout, days per week, home or gym, equipment, training history, goal, training styles they enjoy, injuries to work around, optional height and weight, optional sleep, stress, job and young kids, one health screen question) with allowed answers. Use this first when someone asks for a workout plan, workout routine or program, then ask the questions one at a time and pass the answers to build_workout_plan.',
+    description: 'Returns the short interview (time per workout, days per week, home or gym, equipment, training history, goal, training styles they enjoy, injuries to work around, optional height and weight, optional age range, optional sleep, stress, job and young kids, one health screen question) with allowed answers. Use this first when someone asks for a workout plan, workout routine or program, then ask the questions one at a time and pass the answers to build_workout_plan.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: ro('Start the workout plan interview')
   },
@@ -49,6 +49,7 @@ export const TOOLS = [
         job: { type: 'string', enum: ['desk', 'on_feet', 'physical'], description: 'Never stored.' },
         kids_under_5: { type: 'boolean', description: 'Young kids at home. Never stored.' },
         health_flag: { type: 'boolean', description: 'True if a doctor told them to limit exercise, they have a heart, lung, kidney or blood sugar condition, or they get chest pain, dizziness or sharp joint pain when active. Never stored.' },
+        age_range: { type: 'string', enum: ['under_45', '45_to_59', '60_plus'], description: 'Optional age range. Picks the check-in tests and how often to retest (60 plus gets no all-out test). Never stored.' },
         postpartum: { type: 'boolean', description: 'Had a baby in the last 12 months. Starts gentle, no jumping, clearance line. Never stored.' },
         minutes_by_day: { type: 'array', maxItems: 4, items: { type: 'integer', enum: [20, 30, 45] }, description: 'Optional different length for each workout, in order, like [45, 20, 30].' }
       },
@@ -192,7 +193,12 @@ export function planMarkdown(p) {
   if (p.notes.length) L.push('', ...p.notes.map((n) => '> ' + n));
   if (p.lifestyle && p.lifestyle.length) L.push('', '## Your week outside the workouts', ...p.lifestyle.map((x) => '- ' + x));
   L.push('', '## How to run it', ...p.how_to_run_it.map((x) => '- ' + x));
-  L.push('', '## Baseline test', '- When: ' + p.baseline_test.when, '- Test: ' + p.baseline_test.test);
+  const b = p.baseline_test;
+  L.push('', '## Day one test', '- When: ' + b.when, '- Test: ' + b.test + (b.target ? ' ' + b.target : ''));
+  if (b.more && b.more.length) L.push('- Also: ' + b.more.join(' '));
+  if (b.more_note) L.push('- ' + b.more_note);
+  L.push('- Retest: ' + b.retest);
+  b.about.forEach((x) => L.push('- ' + x));
   p.sessions.forEach((s) => {
     L.push('', '## ' + s.day + ': ' + s.name + ' (about ' + s.estimated_minutes + ' minutes)');
     L.push('Warm-up: ' + s.warmup.join('; ') + '.');
