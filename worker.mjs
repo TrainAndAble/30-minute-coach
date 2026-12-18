@@ -77,7 +77,8 @@ export default {
     }
     const store = makeStore(env && env.DB);
 
-    if (url.pathname === '/mcp') {
+    // POST to the bare address works too, for clients or people who paste the site address without /mcp.
+    if (url.pathname === '/mcp' || (url.pathname === '/' && request.method === 'POST')) {
       if (request.method === 'GET') return new Response('This server does not open a stream. Send JSON-RPC with POST.', { status: 405, headers: { Allow: 'POST', ...CORS } });
       if (request.method === 'DELETE') return new Response(null, { status: 405, headers: { Allow: 'POST', ...CORS } });
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: CORS });
