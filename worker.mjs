@@ -29,7 +29,8 @@ const STATIC = {
   '/favicon.png': ['image/png', () => b64(ICONS.png32)],
   '/apple-touch-icon.png': ['image/png', () => b64(ICONS.png180)],
   '/og.png': ['image/png', () => b64(ICONS.og)],
-  '/icon.svg': ['image/svg+xml', () => ICONS.svg]
+  '/icon.svg': ['image/svg+xml', () => ICONS.svg],
+  '/icon-512.png': ['image/png', () => b64(ICONS.png512)]
 };
 const SITE_ORIGIN = /^https:\/\/((www\.)?trainandable\.net|[a-z0-9-]+\.filesusr\.com|[a-z0-9-]+\.wixsite\.com)$/;
 function webCors(request) {

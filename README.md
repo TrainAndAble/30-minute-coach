@@ -41,17 +41,36 @@ Prompt: `workout_plan_interview` runs the interview for you.
 
 ## Connect
 
-Remote (recommended): add this URL as a custom connector in Claude, ChatGPT or any MCP client:
+Server URL (remote, no sign-in):
 
 ```
-https://workout-plan-generator.<your-subdomain>.workers.dev/mcp
+https://workout-plan-generator.kyle-b04.workers.dev/mcp
 ```
 
-Local (stdio), Node 18 or newer:
+**Claude:** open Settings > Connectors, choose Add custom connector, name it 30-Minute Coach and paste the URL above. Then start a new chat and ask for a workout plan. On Team and Enterprise plans an Owner may need to add it first.
+
+**ChatGPT and other MCP apps:** add the same URL wherever the app takes a remote MCP server.
+
+**Local (stdio), Node 18 or newer:**
 
 ```json
 { "mcpServers": { "30-minute-coach": { "command": "npx", "args": ["-y", "github:TrainAndAble/30-minute-coach"] } } }
 ```
+
+## Try these
+
+1. Build me a 30 minute workout plan for 3 days a week at home with just dumbbells.
+2. I only have 15 minutes today. Shrink today's workout.
+3. My knee hurts on lunges. Swap it for something else.
+4. Put my workouts on my calendar at 6 AM starting Monday.
+5. I missed two weeks. How do I get back on track?
+
+## Troubleshooting
+
+- **Claude doesn't use the tools:** check the connector is turned on for the chat (the tools menu in the message box), or name it: "Use 30-Minute Coach to build my plan."
+- **A tool returns "was not run. Fix these":** an answer was outside the allowed values (for example 25 minutes; the options are 20, 30 or 45). The message names the field; the AI fixes it and calls again.
+- **"Too many requests":** the server limits bursts from one connection. Wait a minute and try again.
+- **Something else:** email kyle@trainandable.net with what you asked and what came back. Don't send health details.
 
 ## Security and privacy
 
@@ -59,7 +78,7 @@ Local (stdio), Node 18 or newer:
 - Every input is checked against a fixed list or a short length limit; requests are size-capped and rate-limited.
 - Zero runtime dependencies.
 
-Only coarse plan answers (minutes, days, place, level, training history, goal, equipment, styles), ratings, return visits (the random plan id, the day, and whether they came back to resize a workout, progress or add it to a calendar), and, on the web, whether weeks 2 to 6 were opened are logged, to improve the rules. Calendar times are never sent to the server from the web tool. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
+Only coarse plan answers (minutes, days, place, level, training history, goal, equipment, styles), ratings, return visits (the random plan id, the day, and whether they came back to resize a workout, progress or add it to a calendar), and, on the web, whether weeks 2 to 6 were opened are logged, to improve the rules. Calendar times are never sent to the server from the web tool. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing. The anonymous counts sit in a Cloudflare D1 database, are never sold or shared, and are used only for the monthly rules review. If you have a plan id and want its rows deleted, email kyle@trainandable.net. Full policy: https://www.trainandable.net/privacy-policy
 
 ## Safety
 
