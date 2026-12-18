@@ -21,6 +21,9 @@ const CORS = {
 const ICON_TAGS = '<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">';
 const APP_PAGE = APP_HTML.replace('</head>', ICON_TAGS + '</head>');
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+// ChatGPT directory domain check. OpenAI shows a public token when the submission starts; paste it here. It is not a secret.
+const OPENAI_APPS_CHALLENGE = '';
+
 const STATIC = {
   '/favicon.ico': ['image/png', () => b64(ICONS.png32)],
   '/favicon.png': ['image/png', () => b64(ICONS.png32)],
@@ -122,6 +125,10 @@ export default {
         }
         return json({ ok: true }, 200, h);
       } catch (e) { return json({ ok: false }, 400, h); }
+    }
+    if (url.pathname === '/.well-known/openai-apps-challenge' && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (!OPENAI_APPS_CHALLENGE) return new Response('Not found', { status: 404, headers: SEC });
+      return new Response(OPENAI_APPS_CHALLENGE, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     }
     // The web tool itself, framed by the trainandable.net page. Inline scripts are ours; Mailchimp's signup and the program log are the only outside calls.
     if (STATIC[url.pathname] && (request.method === 'GET' || request.method === 'HEAD')) {
