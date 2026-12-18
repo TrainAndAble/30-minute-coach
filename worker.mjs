@@ -52,7 +52,7 @@ function docsPage(origin) {
       '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30 or 45). The message names the field, and the AI fixes it and calls again.',
       '<b>"Too many requests":</b> the server limits bursts from one connection. Wait a minute and try again.',
       '<b>Anything else:</b> email <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> with what you asked and what came back. Please leave out health details.']) + '</ul>' +
-    '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, ratings and return visits) with a random plan id, to improve the rules. No names, emails or IP addresses. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
+    '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, ratings and return visits) with a random plan id, to improve the rules, and deletes them after 24 months. No names, emails or IP addresses. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
     '<h2>Safety</h2><p>General coaching education, not medical advice. Exercise carries a baseline level of risk, so check with your physician before starting any exercise routine. Stop for sharp pain, chest pain, dizziness or unusual breathlessness.</p>' +
     '<p>Support: <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> &middot; Train &amp; Able, Rocklin, California</p></body></html>';
 }
@@ -117,7 +117,19 @@ async function readJson(request, max = 32 * 1024) {
   return JSON.parse(text);
 }
 
+// Retention (Kyle 12/18): anonymous counts are deleted after 24 months. Runs from the monthly cron in wrangler.toml.
+export const RETENTION_MONTHS = 24;
+export async function purgeOld(db, now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - RETENTION_MONTHS, now.getUTCDate()));
+  const cutoff = d.toISOString().slice(0, 10);
+  for (const t of ['plans', 'events', 'feedback']) await db.prepare('DELETE FROM ' + t + ' WHERE day < ?1').bind(cutoff).run();
+  return cutoff;
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    if (env.DB) ctx.waitUntil(purgeOld(env.DB));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') {

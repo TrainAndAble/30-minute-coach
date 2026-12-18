@@ -18,3 +18,7 @@ namespace_id = "3030"
   [ratelimits.simple]
   limit = 60
   period = 60
+
+# Monthly cleanup: deletes anonymous counts older than 24 months (Kyle 12/18). 1st of each month, 09:17 UTC.
+[triggers]
+crons = ["17 9 1 * *"]
