@@ -250,6 +250,7 @@ export async function callTool(name, args, store, client) {
     case 'build_workout_plan': {
       const plan = SSB.build(args);
       plan.plan_id = newId();
+      delete plan.coach; // no booking link in connector results (directory listings say so); the web page keeps it
       plan.feedback = 'After a week or two, tell me if it felt too easy, just right or too hard and I will log it with rate_workout_plan (plan id ' + plan.plan_id + ').';
       if (store) await store.logPlan(plan.plan_id, args, client).catch(() => {});
       return plan;
