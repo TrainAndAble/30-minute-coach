@@ -6,6 +6,7 @@
 import SSB from './engine.mjs';
 import { handleMessage } from './mcp.mjs';
 import APP_HTML from './app.mjs';
+import ICONS from './icons.mjs';
 
 // Security: /mcp is public and needs no sign-in (it reads nothing private), so any MCP client may call it.
 // The web tool endpoints only answer pages on trainandable.net and the Wix embed frames it serves from.
@@ -15,6 +16,17 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Protocol-Version',
   ...SEC
+};
+// 30MC logo (A with the center dot, Kyle's pick 12/18): favicon, Apple touch icon and link preview image.
+const ICON_TAGS = '<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+const APP_PAGE = APP_HTML.replace('</head>', ICON_TAGS + '</head>');
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const STATIC = {
+  '/favicon.ico': ['image/png', () => b64(ICONS.png32)],
+  '/favicon.png': ['image/png', () => b64(ICONS.png32)],
+  '/apple-touch-icon.png': ['image/png', () => b64(ICONS.png180)],
+  '/og.png': ['image/png', () => b64(ICONS.og)],
+  '/icon.svg': ['image/svg+xml', () => ICONS.svg]
 };
 const SITE_ORIGIN = /^https:\/\/((www\.)?trainandable\.net|[a-z0-9-]+\.filesusr\.com|[a-z0-9-]+\.wixsite\.com)$/;
 function webCors(request) {
@@ -112,12 +124,17 @@ export default {
       } catch (e) { return json({ ok: false }, 400, h); }
     }
     // The web tool itself, framed by the trainandable.net page. Inline scripts are ours; Mailchimp's signup and the program log are the only outside calls.
+    if (STATIC[url.pathname] && (request.method === 'GET' || request.method === 'HEAD')) {
+      const [type, body] = STATIC[url.pathname];
+      return new Response(body(), { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+    }
     if (url.pathname === '/app' && (request.method === 'GET' || request.method === 'HEAD')) {
-      return new Response(APP_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...SEC, 'Cache-Control': 'public, max-age=300',
+      return new Response(APP_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...SEC, 'Cache-Control': 'public, max-age=300',
         'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://*.list-manage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action https://*.list-manage.com; frame-ancestors https://www.trainandable.net https://trainandable.net https://*.filesusr.com https://*.wixsite.com https://editor.wix.com" } });
     }
     if (url.pathname === '/' || url.pathname === '') {
-      return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + '</title><link rel="canonical" href="' + SSB.PAGE + '"><meta name="author" content="' + esc(SSB.AUTHOR) + '"><body style="font:17px/1.6 sans-serif;max-width:640px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '. ' + esc(SSB.BYLINE) + '.</p><p>A free MCP server that interviews you and writes a 20, 30 or 45 minute strength plan, 2 to 4 days a week, at home or in a gym.</p><p>Add this URL as a custom connector in Claude or ChatGPT: <code>' + url.origin + '/mcp</code></p><p><a href="' + SSB.PAGE + '">Use it on the web and see setup steps</a></p></body>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY', ...SEC } });
+      return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + '</title><link rel="canonical" href="' + SSB.PAGE + '"><meta name="author" content="' + esc(SSB.AUTHOR) + '">' + ICON_TAGS + '<meta property="og:title" content="' + esc(SSB.NAME) + '"><meta property="og:image" content="' + url.origin + '/og.png"><meta name="twitter:card" content="summary_large_image"><body style="font:17px/1.6 sans-serif;max-width:640px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '. ' + esc(SSB.BYLINE) + '.</p><p>A free MCP server that interviews you and writes a 20, 30 or 45 minute strength plan, 2 to 4 days a week, at home or in a gym.</p><p>Add this URL as a custom connector in Claude or ChatGPT: <code>' + url.origin + '/mcp</code></p><p><a href="' + SSB.PAGE + '">Use it on the web and see setup steps</a></p></body>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY', ...SEC } });
     }
     return new Response('Not found', { status: 404, headers: SEC });
   }
