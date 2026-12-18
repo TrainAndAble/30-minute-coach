@@ -59,7 +59,7 @@ Local (stdio), Node 18 or newer:
 - Every input is checked against a fixed list or a short length limit; requests are size-capped and rate-limited.
 - Zero runtime dependencies.
 
-Only coarse plan answers (minutes, days, place, level, training history, goal, equipment, styles), ratings, and return visits (the random plan id, the day, and whether they came back to resize a workout, progress or add it to a calendar) are logged, to improve the rules. Calendar times are never sent to the server from the web tool. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
+Only coarse plan answers (minutes, days, place, level, training history, goal, equipment, styles), ratings, return visits (the random plan id, the day, and whether they came back to resize a workout, progress or add it to a calendar), and, on the web, whether weeks 2 to 6 were opened are logged, to improve the rules. Calendar times are never sent to the server from the web tool. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
 
 ## Safety
 
