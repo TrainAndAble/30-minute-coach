@@ -422,6 +422,12 @@ var SSB = (function () {
     var count = used[pattern] || 0; used[pattern] = count + 1;
     var max = (LEVELS[level] || LEVELS.new).max;
     var ready = opts.filter(function (x) { return x.level <= max; });
+    // Nothing at their level in this pattern (a beginner with no equipment and an overhead push slot): use the closest
+    // pattern at their level before a harder move (Kyle review 12/18: a beginner got pike push-ups).
+    if (!ready.length && FALLBACK[pattern]) {
+      var fb = options(FALLBACK[pattern], equipment, level, styles).filter(function (x) { return x.level <= max; });
+      if (fb.length) { pattern = FALLBACK[pattern]; count = used[pattern] || 0; used[pattern] = count + 1; opts = fb; ready = fb; }
+    }
     // Main lifts: when they have equipment for a loaded version, every day gets a loaded one (Kyle review 12/18: a beginner
     // with dumbbells got goblet, counterweighted, then air squat). Bodyweight versions stay for no-equipment plans and for
     // people who said they enjoy bodyweight training. Pulls: a vertical slot with no loaded option borrows a loaded row.
@@ -819,7 +825,7 @@ var SSB = (function () {
   };
 
   var GENERIC = { squat: 'squat', squats: 'squat', hinge: 'hinge', deadlift: 'hinge', lunge: 'lunge', lunges: 'lunge', push: 'hpush', 'push up': 'hpush', pushup: 'hpush', press: 'vpush', pull: 'hpull', row: 'hpull', rows: 'hpull', 'pull up': 'vpull', pullup: 'vpull', core: 'core_ae', abs: 'core_flex', carry: 'carry', cardio: 'cond' };
-  function findExercise(q) {
+  function findExercise(q, equipment) {
     if (!q) return null;
     var s = String(q).toLowerCase().trim();
     if (BY_ID[s]) return BY_ID[s];
@@ -831,7 +837,8 @@ var SSB = (function () {
     LIB.forEach(function (x) {
       var n = x.name.toLowerCase(), sc = 0;
       words.forEach(function (w) { if (n.indexOf(w) >= 0) sc += w.length; });
-      if (sc > score) { score = sc; best = x; }
+      // Same score: prefer the version they have the equipment for (12/18: "overhead press" with dumbbells matched the band press).
+      if (sc > score || (sc === score && sc > 0 && equipment && best && !has(equipment, best.needs) && has(equipment, x.needs))) { score = sc; best = x; }
     });
     return score >= 4 ? best : null;
   }
@@ -840,7 +847,7 @@ var SSB = (function () {
     input = input || {};
     var equipment = normEquip(input.equipment, input.place);
     var reason = input.reason || 'no_equipment';
-    var ex = findExercise(input.exercise);
+    var ex = findExercise(input.exercise, normEquip(input.equipment, input.place));
     var gq = String(input.exercise || '').toLowerCase().trim();
     var pattern = ex ? ex.pattern : (PATTERNS[input.pattern] ? input.pattern : (GENERIC[gq] || null));
     if (!pattern) {
@@ -914,7 +921,7 @@ var SSB = (function () {
     var pain = input.pain || 'none';
     var form = input.clean_form !== false;
     var canAdd = input.can_add_weight !== false;
-    var ex = findExercise(input.exercise);
+    var ex = findExercise(input.exercise, normEquip(input.equipment, input.place));
     var res = { exercise: ex ? ex.name : (input.exercise || null), rep_range: range[0] + ' to ' + range[1] };
     if (pain === 'sharp') return Object.assign(res, { decision: 'stop', next_time: 'Stop this exercise. Sharp or shooting pain means stop now. Use swap_exercise with reason discomfort and see a doctor or physical therapist if it does not settle.', safety: SAFETY });
     if (!done.length) return Object.assign(res, { error: 'Give reps_done, the reps you got on each set, like [12, 11, 10].' });
