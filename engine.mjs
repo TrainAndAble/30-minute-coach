@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
