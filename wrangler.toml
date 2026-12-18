@@ -3,11 +3,11 @@ main = "worker.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# Free D1 database for anonymous usage stats. Fill database_id after `wrangler d1 create workout-plan-generator`.
+# Free D1 database for anonymous usage stats (created 12/18 in the dashboard).
 [[d1_databases]]
 binding = "DB"
 database_name = "workout-plan-generator"
-database_id = "REPLACE_AT_DEPLOY"
+database_id = "cf40c0cd-6f36-4618-ad12-c3c54b7b112a"
 
 
 # Rate limit: 60 requests a minute per connection (key never stored).
