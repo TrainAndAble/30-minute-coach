@@ -4,7 +4,7 @@ Built by Kyle Krancher, strength coach and founder of [Train & Able](https://www
 
 30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts, 2 to 4 days a week, at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
 
-No sign-in. No API key. Nothing personal stored. Every exercise links to a demo video, and each plan teaches the why in plain words.
+No sign-in. No API key. Nothing personal stored. Most exercises link to a demo video, and each plan teaches the why in plain words.
 
 ## What it does
 
