@@ -9,8 +9,10 @@ var SSB = (function () {
   'use strict';
 
   var VERSION = '1.0.0';
-  var NAME = '30-Minute Coach (30MC)'; // Kyle's pick 12/18; subtitle and page address carry the search terms
-  var SUBTITLE = 'Free short workout plan generator by Train & Able';
+  var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
+  var SUBTITLE = 'Free short workout plan generator';
+  var AUTHOR = 'Kyle Krancher';
+  var BYLINE = 'Built by Kyle Krancher, strength coach and founder of Train & Able';
   var SITE = 'https://www.trainandable.net';
   var PAGE = SITE + '/workout-plan-generator';
   var BOOK = 'https://calendar.app.google/2cLFa5raXzEHimEp8';
@@ -626,7 +628,7 @@ var SSB = (function () {
     };
   }
 
-  return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
+  return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, AUTHOR: AUTHOR, BYLINE: BYLINE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
     LIFE_KEYS: Object.keys(LIFE), LIB: LIB, build: build, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
 })();
 

@@ -10,7 +10,7 @@
     "start": "node stdio.mjs"
   },
   "keywords": ["mcp", "mcp-server", "model-context-protocol", "fitness", "workout", "workout-plan", "strength-training", "home-workout", "personal-trainer", "busy-parents"],
-  "author": "Kyle Krancher (Train & Able) <kyle@trainandable.net>",
+  "author": { "name": "Kyle Krancher", "url": "https://www.trainandable.net" },
   "homepage": "https://www.trainandable.net/workout-plan-generator",
   "license": "MIT",
   "engines": { "node": ">=18" }

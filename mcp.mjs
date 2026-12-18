@@ -169,7 +169,7 @@ function promptMessages() {
 export function planMarkdown(p) {
   const L = [];
   L.push('# Your ' + p.summary.minutes + ' minute, ' + p.summary.days_per_week + ' day plan (6 weeks)');
-  L.push('Plan id: ' + p.plan_id + '. Built by the ' + SSB.NAME + '.');
+  L.push('Plan id: ' + p.plan_id + '. Made with ' + SSB.NAME + '. ' + SSB.BYLINE + '. Free at ' + SSB.PAGE);
   if (p.notes.length) L.push('', ...p.notes.map((n) => '> ' + n));
   if (p.lifestyle && p.lifestyle.length) L.push('', '## Your week outside the workouts', ...p.lifestyle.map((x) => '- ' + x));
   L.push('', '## How to run it', ...p.how_to_run_it.map((x) => '- ' + x));

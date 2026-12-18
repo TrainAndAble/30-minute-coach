@@ -1,4 +1,6 @@
-# 30-Minute Coach (30MC): free short workout plan generator (MCP server)
+# 30-Minute Coach (30MC) by Train & Able: free short workout plan generator (MCP server)
+
+Built by Kyle Krancher, strength coach and founder of [Train & Able](https://www.trainandable.net).
 
 30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts, 2 to 4 days a week, at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
 

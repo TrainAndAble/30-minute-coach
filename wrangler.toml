@@ -1,6 +1,7 @@
 name = "workout-plan-generator"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
+preview_urls = false
 workers_dev = true
 
 # Free D1 database for anonymous usage stats (created 12/18 in the dashboard).
