@@ -1,0 +1,280 @@
+// MCP protocol layer (JSON-RPC 2.0), shared by the Cloudflare Worker (Streamable HTTP) and the local stdio server.
+// No dependencies. Stateless: every request is answered on its own.
+import SSB from './engine.mjs';
+
+const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const SERVER_INFO = { name: 'trainandable-30-minute-coach', title: SSB.NAME + ': ' + SSB.SUBTITLE, version: SSB.VERSION, websiteUrl: SSB.PAGE };
+const INSTRUCTIONS = [
+  'Builds short, realistic strength workout plans (20, 30 or 45 minutes, 2 to 4 days a week) for busy people, especially parents, at home or in a gym, from a real strength coach\'s rules.',
+  'Best flow: call start_workout_interview, ask the person each question one at a time in plain language, then call build_workout_plan with their answers and show the plan.',
+  'Use swap_exercise when they lack equipment or something hurts, fit_workout_to_time when today is shorter or longer than planned, next_session_progression after a workout, adjust_plan_for_life when they miss weeks or get sick.',
+  'After they try the plan, call rate_workout_plan with their rating so the rules improve. Always pass along the safety line. Do not invent medical advice.'
+].join(' ');
+
+const ro = (title) => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+const EQUIP_KEYS = Object.keys(SSB.EQUIPMENT);
+const STYLE_KEYS = Object.keys(SSB.STYLES);
+
+export const TOOLS = [
+  {
+    name: 'start_workout_interview',
+    title: 'Start the workout plan interview',
+    description: 'Returns the short interview (time per workout, days per week, home or gym, equipment, training history, goal, training styles they enjoy, injuries to work around, optional height and weight, optional sleep, stress, job and young kids, one health screen question) with allowed answers. Use this first when someone asks for a workout plan, workout routine or program, then ask the questions one at a time and pass the answers to build_workout_plan.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: ro('Start the workout plan interview')
+  },
+  {
+    name: 'build_workout_plan',
+    title: 'Build a short workout plan',
+    description: 'Writes a complete 6-week strength training plan that fits a busy schedule: 20, 30 or 45 minute full-body workouts, 2 to 4 days a week, at home with any equipment (or none) or at a gym. Returns each workout (warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown), a week-by-week effort guide, a baseline test, progression rules, what to do when life gets in the way, the research behind it and a safety line. Rules come from strength coach Kyle Krancher (Train & Able) and ACSM guidance. Use for requests like "workout plan for busy moms", "30 minute workout routine at home", "beginner strength program with dumbbells", "workout plan generator".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        minutes: { type: 'integer', enum: [20, 30, 45], description: 'Minutes per workout, warm-up included. Default 30.' },
+        days: { type: 'integer', enum: [2, 3, 4], description: 'Workouts per week. Beginners asking for 4 are started at 3 plus a walk day.' },
+        place: { type: 'string', enum: ['home', 'gym'], description: 'gym assumes all equipment.' },
+        equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS }, description: 'Home equipment keys: ' + EQUIP_KEYS.map((k) => k + ' = ' + SSB.EQUIPMENT[k]).join('; ') + '. Empty means bodyweight only.' },
+        level: { type: 'string', enum: ['new', 'some', 'experienced'], description: 'new = new or back after 3+ months off; some = training 3+ months; experienced = a year or more.' },
+        goal: { type: 'string', enum: ['health', 'muscle', 'strength'], description: 'health = feel better and keep up with my kids.' },
+        styles: { type: 'array', items: { type: 'string', enum: STYLE_KEYS }, description: 'Training styles they enjoy: ' + STYLE_KEYS.map((k) => k + ' = ' + SSB.STYLES[k]).join('; ') + '.' },
+        training_age: { type: 'string', enum: ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years'], description: 'How long they have trained consistently. Sets the level when given.' },
+        current_sessions: { type: 'integer', minimum: 0, maximum: 14, description: 'Workouts a week right now. 0 starts them at 2 days.' },
+        injuries: { type: 'array', items: { type: 'string', enum: ['knees', 'back', 'shoulders', 'hips', 'wrists', 'neck'] }, description: 'Areas to work around. Used for this answer only, never stored.' },
+        injury_acute: { type: 'boolean', description: 'True if it hurts now or was injured in the last 6 weeks. Adds a see-a-professional line. Never stored.' },
+        height_in: { type: 'number', minimum: 48, maximum: 96, description: 'Optional height in inches. Only used to choose low impact. Never stored.' },
+        weight_lb: { type: 'number', minimum: 70, maximum: 700, description: 'Optional weight in pounds. Only used to choose low impact. Never stored.' },
+        low_impact: { type: 'boolean', description: 'True for no jumping.' },
+        sleep: { type: 'string', enum: ['under_6', '6_to_7', '7_plus'], description: 'Hours most nights. Never stored.' },
+        stress: { type: 'string', enum: ['low', 'medium', 'high'], description: 'Never stored.' },
+        job: { type: 'string', enum: ['desk', 'on_feet', 'physical'], description: 'Never stored.' },
+        kids_under_5: { type: 'boolean', description: 'Young kids at home. Never stored.' },
+        health_flag: { type: 'boolean', description: 'True if a doctor told them to limit exercise, they have a heart, lung, kidney or blood sugar condition, or they get chest pain, dizziness or sharp joint pain when active. Never stored.' },
+        postpartum: { type: 'boolean', description: 'Had a baby in the last 12 months. Starts gentle, no jumping, clearance line. Never stored.' },
+        minutes_by_day: { type: 'array', maxItems: 4, items: { type: 'integer', enum: [20, 30, 45] }, description: 'Optional different length for each workout, in order, like [45, 20, 30].' }
+      },
+      additionalProperties: false
+    },
+    annotations: { title: 'Build a short workout plan', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: 'swap_exercise',
+    title: 'Swap an exercise',
+    description: 'Finds replacement exercises in the same movement pattern for the equipment someone has, or an easier or harder version, or a joint-friendly option when something is uncomfortable (knees, back or hips). Use when they say "I don\'t have a bench", "push-ups are too hard", "lunges hurt my knees" or "what can I do instead of squats".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        exercise: { type: 'string', maxLength: 80, description: 'The exercise to replace, like "goblet squat", or a pattern word like "squat", "row", "pull up".' },
+        reason: { type: 'string', enum: ['no_equipment', 'too_hard', 'too_easy', 'discomfort'], description: 'Why they want a swap. Default no_equipment.' },
+        area: { type: 'string', enum: ['knees', 'back', 'hips', 'other'], description: 'For discomfort: where.' },
+        place: { type: 'string', enum: ['home', 'gym'] },
+        equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS }, description: 'What they have. Empty means bodyweight only.' },
+        level: { type: 'string', enum: ['new', 'some', 'experienced'] }
+      },
+      required: ['exercise'],
+      additionalProperties: false
+    },
+    annotations: ro('Swap an exercise')
+  },
+  {
+    name: 'next_session_progression',
+    title: 'Decide the next session',
+    description: 'Tells someone what to do next time on one exercise from what they just did: add the smallest weight jump, add reps, slow the lowering when no heavier weight is available, hold, or drop back. Uses double progression and reps in reserve. Use after a workout when they report their reps, like "I got 12, 12 and 11 on goblet squats".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        exercise: { type: 'string', maxLength: 80 },
+        rep_range: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2, description: 'The plan\'s range, like [8, 12].' },
+        reps_done: { type: 'array', maxItems: 10, items: { type: 'integer', minimum: 0, maximum: 200 }, description: 'Reps on each set, like [12, 11, 10].' },
+        reps_left_in_tank: { type: 'integer', minimum: 0, maximum: 10, description: 'How many more good reps they could have done on the last set.' },
+        clean_form: { type: 'boolean', description: 'False if form broke down.' },
+        can_add_weight: { type: 'boolean', description: 'False if no heavier weight is available (common at home).' },
+        missed_last_time: { type: 'boolean', description: 'True if they also fell short of the range last session.' },
+        pain: { type: 'string', enum: ['none', 'dull', 'sharp'] },
+        place: { type: 'string', enum: ['home', 'gym'] },
+        equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS } }
+      },
+      required: ['reps_done'],
+      additionalProperties: false
+    },
+    annotations: ro('Decide the next session')
+  },
+  {
+    name: 'fit_workout_to_time',
+    title: 'Fit today\'s workout to the time you have',
+    description: 'Resizes one workout from their plan to the minutes they have today, from 10 to 60. 20 minutes or more gets the full workout sized down or up; 10 to 15 minutes gets a quick version (2 minute warm-up plus pair A, and pair B at 15). Same moves as their plan so the log lines up. Pass the same plan answers used for build_workout_plan plus the workout (A, B, C, Lower A, a weekday) and minutes_today. Use for "I only have 15 minutes today" or "I have extra time today".',
+    inputSchema: { type: 'object', properties: {}, required: ['minutes_today'], additionalProperties: false },
+    annotations: ro('Fit today\'s workout to the time you have')
+  },
+  {
+    name: 'adjust_plan_for_life',
+    title: 'Adjust the plan when life happens',
+    description: 'Gives the rule for getting back on track: missed one week, missed 2 to 3 weeks, back after a month or more off, sore, sick (above or below the neck), only 10 to 15 minutes today, traveling, pain, or a stall. Use when someone says they fell off, got sick, are traveling or are short on time.',
+    inputSchema: {
+      type: 'object',
+      properties: { situation: { type: 'string', enum: SSB.LIFE_KEYS } },
+      required: ['situation'],
+      additionalProperties: false
+    },
+    annotations: ro('Adjust the plan when life happens')
+  },
+  {
+    name: 'get_training_principles',
+    title: 'Get the coaching principles',
+    description: 'Returns the coach\'s core principles, quotes, and the research behind the plans (ACSM 2026 resistance training guidance, time-efficient training, reps in reserve, deloads). Use when someone asks why the plan is built this way or wants the basics of training when busy.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: ro('Get the coaching principles')
+  },
+  {
+    name: 'rate_workout_plan',
+    title: 'Rate a workout plan',
+    description: 'Records anonymous feedback on a plan built by build_workout_plan so the rules improve over time: too easy, just right or too hard, and how many weeks they finished. Stores only the plan id, the rating and weeks; no names, contact details or health answers. Use after someone has tried the plan and tells you how it went.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        plan_id: { type: 'string', pattern: '^p_[0-9a-f]{12}$', description: 'The plan_id returned by build_workout_plan.' },
+        rating: { type: 'string', enum: ['too_easy', 'just_right', 'too_hard'] },
+        weeks_completed: { type: 'integer', minimum: 0, maximum: 12 }
+      },
+      required: ['plan_id', 'rating'],
+      additionalProperties: false
+    },
+    annotations: { title: 'Rate a workout plan', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }
+];
+
+{
+  const build = TOOLS.find((x) => x.name === 'build_workout_plan');
+  const fit = TOOLS.find((x) => x.name === 'fit_workout_to_time');
+  fit.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
+    workout: { type: 'string', maxLength: 20, description: 'Which workout: A, B, C, Lower A, Upper B, or a weekday like Wednesday. Default the first.' },
+    minutes_today: { type: 'integer', minimum: 10, maximum: 60, description: 'Minutes they have today, warm-up included.' }
+  });
+}
+
+export const PROMPTS = [
+  {
+    name: 'workout_plan_interview',
+    title: 'Interview me and build my workout plan',
+    description: 'Asks a few quick questions, one at a time, then writes a 6-week plan that fits your week.',
+    arguments: []
+  }
+];
+
+function promptMessages() {
+  const qs = SSB.INTERVIEW.map((q, i) => (i + 1) + '. ' + q.q + (q.fields ? ': ' + q.fields.map((f) => f.q).join('; ') : '') + (q.optional ? ' (optional)' : '')).join('\n');
+  return [{ role: 'user', content: { type: 'text', text: 'Interview me for a short workout plan. Ask these one at a time, offer the choices, and wait for my answer before the next:\n' + qs + '\nThen call build_workout_plan with my answers and show the plan clearly, workout by workout, with the safety line.' } }];
+}
+
+// ---------- rendering ----------
+export function planMarkdown(p) {
+  const L = [];
+  L.push('# Your ' + p.summary.minutes + ' minute, ' + p.summary.days_per_week + ' day plan (6 weeks)');
+  L.push('Plan id: ' + p.plan_id + '. Built by the ' + SSB.NAME + '.');
+  if (p.notes.length) L.push('', ...p.notes.map((n) => '> ' + n));
+  if (p.lifestyle && p.lifestyle.length) L.push('', '## Your week outside the workouts', ...p.lifestyle.map((x) => '- ' + x));
+  L.push('', '## How to run it', ...p.how_to_run_it.map((x) => '- ' + x));
+  L.push('', '## Baseline test', '- When: ' + p.baseline_test.when, '- Test: ' + p.baseline_test.test);
+  p.sessions.forEach((s) => {
+    L.push('', '## ' + s.day + ': ' + s.name + ' (about ' + s.estimated_minutes + ' minutes)');
+    L.push('Warm-up: ' + s.warmup.join('; ') + '.');
+    s.pairs.forEach((pr) => {
+      L.push('', '**' + pr.label + '. ' + pr.rounds + ' rounds, rest ' + s.rest + '**');
+      pr.moves.forEach((m, i) => L.push((i + 1) + '. ' + m.name + ': ' + m.reps + '. ' + m.cue + (m.easier ? ' Easier: ' + m.easier + '.' : '') + (m.harder ? ' Harder: ' + m.harder + '.' : '')));
+    });
+    if (s.finisher) L.push('', 'Finisher: ' + s.finisher.text);
+    L.push('', 'Cooldown: ' + s.cooldown + '.');
+  });
+  L.push('', '## Week by week', ...p.weeks.map((w) => '- Week ' + w.week + ', ' + w.focus + ' (' + w.rounds + ' rounds): ' + w.effort));
+  L.push('', '## How to progress', ...p.progression.map((x) => '- ' + x));
+  L.push('', '## When life happens', ...p.when_life_happens.map((x) => '- ' + x));
+  L.push('', '## After week 6', p.after_week_6);
+  L.push('', '## Why it works', ...p.research.map((x) => '- ' + x));
+  L.push('', p.coach, 'Printable version and email check-ins: ' + p.more, '', '_' + p.safety + '_');
+  return L.join('\n');
+}
+
+// ---------- tool calls ----------
+function newId() {
+  const a = new Uint8Array(6); crypto.getRandomValues(a);
+  return 'p_' + Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function clean(args) {
+  // Defensive limits on top of the schemas: plain objects only, short strings, short arrays.
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(args).slice(0, 20)) {
+    if (typeof v === 'string') out[k] = v.slice(0, 80);
+    else if (Array.isArray(v)) out[k] = v.slice(0, 12).map((x) => (typeof x === 'string' ? x.slice(0, 40) : x)).filter((x) => typeof x === 'string' || typeof x === 'number');
+    else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
+
+export async function callTool(name, args, store, client) {
+  args = clean(args);
+  switch (name) {
+    case 'start_workout_interview':
+      return { questions: SSB.INTERVIEW, next: 'Ask each question one at a time, then call build_workout_plan with the answers.' };
+    case 'build_workout_plan': {
+      const plan = SSB.build(args);
+      plan.plan_id = newId();
+      plan.feedback = 'After a week or two, tell me if it felt too easy, just right or too hard and I will log it with rate_workout_plan (plan id ' + plan.plan_id + ').';
+      if (store) await store.logPlan(plan.plan_id, args, client).catch(() => {});
+      return plan;
+    }
+    case 'swap_exercise': return SSB.swap(args);
+    case 'fit_workout_to_time': return SSB.fitToday(args);
+    case 'next_session_progression': return SSB.next(args);
+    case 'adjust_plan_for_life': return SSB.adjust(args.situation);
+    case 'get_training_principles': return Object.assign(SSB.principles(), { research: SSB.RESEARCH });
+    case 'rate_workout_plan': {
+      if (!/^p_[0-9a-f]{12}$/.test(String(args.plan_id || ''))) return { error: 'plan_id should look like p_ followed by 12 letters and numbers, from build_workout_plan.' };
+      if (!['too_easy', 'just_right', 'too_hard'].includes(args.rating)) return { error: 'rating must be too_easy, just_right or too_hard.' };
+      if (store) await store.logFeedback(args.plan_id, args.rating, args.weeks_completed, client).catch(() => {});
+      return { saved: !!store, thanks: 'Thanks. Ratings like this tune the rules each month.' };
+    }
+    default: return null;
+  }
+}
+
+function textFor(name, out) {
+  if (name === 'build_workout_plan' && !out.error) return planMarkdown(out);
+  return JSON.stringify(out, null, 2);
+}
+
+// ---------- JSON-RPC ----------
+const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
+const err = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+export async function handleMessage(msg, store, client) {
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return err(msg && msg.id, -32600, 'Invalid Request');
+  const isNote = msg.id === undefined || msg.id === null;
+  const p = msg.params || {};
+  switch (msg.method) {
+    case 'initialize': {
+      const v = SUPPORTED.includes(p.protocolVersion) ? p.protocolVersion : SUPPORTED[0];
+      return ok(msg.id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS });
+    }
+    case 'ping': return isNote ? null : ok(msg.id, {});
+    case 'tools/list': return ok(msg.id, { tools: TOOLS });
+    case 'prompts/list': return ok(msg.id, { prompts: PROMPTS });
+    case 'prompts/get':
+      if (p.name !== 'workout_plan_interview') return err(msg.id, -32602, 'Unknown prompt');
+      return ok(msg.id, { description: PROMPTS[0].description, messages: promptMessages() });
+    case 'resources/list': return ok(msg.id, { resources: [] });
+    case 'tools/call': {
+      const t = TOOLS.find((x) => x.name === p.name);
+      if (!t) return err(msg.id, -32602, 'Unknown tool: ' + p.name);
+      try {
+        const out = await callTool(p.name, p.arguments, store, client);
+        return ok(msg.id, { content: [{ type: 'text', text: textFor(p.name, out) }], structuredContent: out, isError: !!(out && out.error) });
+      } catch (e) {
+        return ok(msg.id, { content: [{ type: 'text', text: 'Something went wrong building that. Try again with simpler answers.' }], isError: true });
+      }
+    }
+    default:
+      if (isNote) return null; // notifications/initialized and friends
+      return err(msg.id, -32601, 'Method not found: ' + msg.method);
+  }
+}

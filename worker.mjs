@@ -1,0 +1,114 @@
+// Cloudflare Worker: remote MCP server (Streamable HTTP, stateless, no sign-in) plus two small JSON endpoints for the web tool.
+//   POST /mcp            MCP JSON-RPC
+//   POST /api/plan       web tool: log an anonymous plan (no names, emails or health answers)
+//   POST /api/feedback   web tool: too easy / just right / too hard + weeks finished
+//   Monthly review: run queries.sql in the Cloudflare dashboard's D1 console. No read endpoint, so no secret to manage.
+import SSB from './engine.mjs';
+import { handleMessage } from './mcp.mjs';
+import APP_HTML from './app.mjs';
+
+// Security: /mcp is public and needs no sign-in (it reads nothing private), so any MCP client may call it.
+// The web tool endpoints only answer pages on trainandable.net and the Wix embed frames it serves from.
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Protocol-Version',
+  ...SEC
+};
+const SITE_ORIGIN = /^https:\/\/((www\.)?trainandable\.net|[a-z0-9-]+\.filesusr\.com|[a-z0-9-]+\.wixsite\.com)$/;
+function webCors(request) {
+  const o = request.headers.get('Origin') || '';
+  if (!SITE_ORIGIN.test(o) && o !== new URL(request.url).origin) return null;
+  return { 'Access-Control-Allow-Origin': o, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', ...SEC };
+}
+const json = (body, status = 200, headers = CORS) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+// Rate limit with Cloudflare's rate limiting binding (keyed by connection IP, which is never stored). Skipped if unbound.
+async function limited(env, request, bucket) {
+  if (!env || !env.LIMITER) return false;
+  const ip = request.headers.get('CF-Connecting-IP') || 'none';
+  try { const r = await env.LIMITER.limit({ key: bucket + ':' + ip }); return !r.success; } catch (e) { return false; }
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const pick = (v, allowed) => (allowed.includes(v) ? v : null);
+const listOf = (v, allowed) => (Array.isArray(v) ? v.filter((x) => allowed.includes(x)).sort().join(',') : '');
+
+export function makeStore(db) {
+  if (!db) return null;
+  const today = () => new Date().toISOString().slice(0, 10);
+  return {
+    async logPlan(id, a, client) {
+      // Only coarse answers are kept. health_flag is never stored.
+      // Injuries, body size, lifestyle and the health answer are never written.
+      const cs = Number.isInteger(+a.current_sessions) && a.current_sessions !== undefined && a.current_sessions !== null ? Math.max(0, Math.min(14, +a.current_sessions)) : null;
+      await db.prepare('INSERT INTO plans (id, day, client, version, minutes, days, place, level, training_age, current_sessions, goal, equipment, styles) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)')
+        .bind(id, today(), client, SSB.VERSION, pick(+a.minutes, [20, 30, 45]), pick(+a.days, [2, 3, 4]), pick(a.place, ['home', 'gym']),
+          pick(a.level, ['new', 'some', 'experienced']), pick(a.training_age, ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years']), cs,
+          pick(a.goal, ['health', 'muscle', 'strength']), listOf(a.equipment, Object.keys(SSB.EQUIPMENT)), listOf(a.styles, Object.keys(SSB.STYLES))).run();
+    },
+    async logFeedback(id, rating, weeks, client) {
+      await db.prepare('INSERT INTO feedback (plan_id, day, client, rating, weeks_completed) VALUES (?1,?2,?3,?4,?5)')
+        .bind(id, today(), client, rating, Number.isInteger(weeks) ? Math.max(0, Math.min(12, weeks)) : null).run();
+    }
+  };
+}
+
+async function readJson(request, max = 32 * 1024) {
+  const len = +(request.headers.get('Content-Length') || 0);
+  if (len > max) throw new Error('too large');
+  const text = await request.text();
+  if (text.length > max) throw new Error('too large');
+  return JSON.parse(text);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') {
+      if (url.pathname.startsWith('/api/')) { const h = webCors(request); return new Response(null, { status: h ? 204 : 403, headers: h || SEC }); }
+      return new Response(null, { status: 204, headers: CORS });
+    }
+    const store = makeStore(env && env.DB);
+
+    if (url.pathname === '/mcp') {
+      if (request.method === 'GET') return new Response('This server does not open a stream. Send JSON-RPC with POST.', { status: 405, headers: { Allow: 'POST', ...CORS } });
+      if (request.method === 'DELETE') return new Response(null, { status: 405, headers: { Allow: 'POST', ...CORS } });
+      if (request.method !== 'POST') return new Response(null, { status: 405, headers: CORS });
+      if (await limited(env, request, 'mcp')) return json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests. Try again in a minute.' } }, 429, { ...CORS, 'Retry-After': '60' });
+      let body;
+      try { body = await readJson(request); } catch (e) { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
+      const batch = Array.isArray(body);
+      if (batch && body.length > 10) return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch too large' } }, 400);
+      const out = (await Promise.all((batch ? body : [body]).map((m) => handleMessage(m, store, 'mcp')))).filter(Boolean);
+      if (!out.length) return new Response(null, { status: 202, headers: CORS });
+      return json(batch ? out : out[0]);
+    }
+
+    if ((url.pathname === '/api/plan' || url.pathname === '/api/feedback') && request.method === 'POST') {
+      const h = webCors(request);
+      if (!h) return json({ ok: false }, 403, SEC);
+      if (await limited(env, request, 'web')) return json({ ok: false }, 429, { ...h, 'Retry-After': '60' });
+      try {
+        const a = await readJson(request, 4 * 1024);
+        if (!/^p_[0-9a-f]{12}$/.test(a.plan_id || '')) return json({ ok: false }, 400, h);
+        if (url.pathname === '/api/plan') { if (store) await store.logPlan(a.plan_id, a, 'web'); }
+        else {
+          if (!['too_easy', 'just_right', 'too_hard'].includes(a.rating)) return json({ ok: false }, 400, h);
+          if (store) await store.logFeedback(a.plan_id, a.rating, a.weeks_completed, 'web');
+        }
+        return json({ ok: true }, 200, h);
+      } catch (e) { return json({ ok: false }, 400, h); }
+    }
+    // The web tool itself, framed by the trainandable.net page. Inline scripts are ours; Mailchimp's signup and the program log are the only outside calls.
+    if (url.pathname === '/app' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(APP_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...SEC, 'Cache-Control': 'public, max-age=300',
+        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://*.list-manage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action https://*.list-manage.com; frame-ancestors https://www.trainandable.net https://trainandable.net https://*.filesusr.com https://*.wixsite.com https://editor.wix.com" } });
+    }
+    if (url.pathname === '/' || url.pathname === '') {
+      return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + '</title><body style="font:17px/1.6 sans-serif;max-width:640px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '</p><p>A free MCP server that interviews you and writes a 20, 30 or 45 minute strength plan, 2 to 4 days a week, at home or in a gym.</p><p>Add this URL as a custom connector in Claude or ChatGPT: <code>' + url.origin + '/mcp</code></p><p><a href="' + SSB.PAGE + '">Use it on the web and see setup steps</a></p></body>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY', ...SEC } });
+    }
+    return new Response('Not found', { status: 404, headers: SEC });
+  }
+};

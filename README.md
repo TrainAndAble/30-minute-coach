@@ -1,0 +1,72 @@
+# 30-Minute Coach (30MC): free short workout plan generator (MCP server)
+
+30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts, 2 to 4 days a week, at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
+
+No sign-in. No API key. Nothing personal stored.
+
+## What it does
+
+Ask your AI assistant for things like:
+- "Build me a 30 minute workout plan I can do at home with dumbbells, 3 days a week."
+- "I'm a busy mom with 20 minutes during naptime. Give me a strength routine."
+- "Lunges hurt my knees. What can I do instead?"
+- "I got 12, 12 and 11 reps on goblet squats. What do I do next time?"
+- "I missed two weeks. How do I get back on track?"
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `start_workout_interview` | The quick interview: time (per workout if you like), days, home or gym, equipment, training history, goal, styles you enjoy, injuries, optional height and weight, optional lifestyle, two safety questions |
+| `build_workout_plan` | A full 6-week plan: warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown, week-by-week effort guide, baseline test, progression rules |
+| `swap_exercise` | Same-pattern swaps for your equipment, easier or harder versions, joint-friendly picks for knees, back or hips |
+| `fit_workout_to_time` | Resizes today's workout to the minutes you have, 10 to 60, with the same moves |
+| `next_session_progression` | What to do next time from the reps you got: smallest weight jump, more reps, slower lowering, hold, or back off |
+| `adjust_plan_for_life` | Missed weeks, back after time off, sore, sick, 10 minutes only, traveling, pain, stalls |
+| `get_training_principles` | The coach's principles and the research behind the plans |
+| `rate_workout_plan` | Anonymous "too easy, just right, too hard" feedback that tunes the rules each month |
+
+Prompt: `workout_plan_interview` runs the interview for you.
+
+## How the plans are built
+
+- Full body, one move from each main pattern (squat, hinge, push, pull, lunge, core), paired as supersets that don't compete, so short sessions still cover everything.
+- Every muscle group at least twice a week, 2 to 3 sets per exercise (ACSM 2026).
+- Effort by reps in reserve, easing in for the first two weeks, a lighter week 6 with a retest.
+- Progress by the smallest possible weight jump, or by slowing the lowering when you have no heavier weight at home.
+- 80 exercises tagged by equipment: dumbbells or kettlebells, bench or chair, pull-up bar, bands, barbell, machines, suspension trainer, jump rope, cardio machine.
+
+## Connect
+
+Remote (recommended): add this URL as a custom connector in Claude, ChatGPT or any MCP client:
+
+```
+https://workout-plan-generator.<your-subdomain>.workers.dev/mcp
+```
+
+Local (stdio), Node 18 or newer:
+
+```json
+{ "mcpServers": { "30-minute-coach": { "command": "npx", "args": ["-y", "github:TrainAndAble/30-minute-coach"] } } }
+```
+
+## Security and privacy
+
+- No sign-in, no API keys, no cookies. The server reads nothing private and can't change anything outside its own anonymous stats table.
+- Every input is checked against a fixed list or a short length limit; requests are size-capped and rate-limited.
+- Zero runtime dependencies.
+
+Only coarse plan answers (minutes, days, place, level, goal, equipment, styles) and ratings are logged, with a random plan id, to improve the rules. No names, emails, IP addresses or health answers are stored. The local stdio version logs nothing.
+
+## Safety
+
+General coaching education, not medical advice. Stop for sharp pain, chest pain, dizziness or unusual breathlessness and see a doctor or physical therapist.
+
+## Develop
+
+```
+node --check worker.mjs   # no dependencies to install
+npx wrangler deploy
+```
+
+Made by Kyle Krancher, USA Weightlifting Sports Performance Coach and OPEX CCP, nearly 15 years coaching. Web version with printable plans: https://www.trainandable.net/workout-plan-generator

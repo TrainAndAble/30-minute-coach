@@ -1,0 +1,17 @@
+{
+  "name": "trainandable-30-minute-coach",
+  "version": "1.0.0",
+  "description": "30-Minute Coach (30MC): free MCP server that interviews you and writes a short 20, 30 or 45 minute strength workout plan, 2 to 4 days a week, at home or in a gym. Built from a strength coach's rules and ACSM guidance.",
+  "type": "module",
+  "bin": { "30-minute-coach": "stdio.mjs" },
+  "files": ["*.mjs", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test",
+    "start": "node stdio.mjs"
+  },
+  "keywords": ["mcp", "mcp-server", "model-context-protocol", "fitness", "workout", "workout-plan", "strength-training", "home-workout", "personal-trainer", "busy-parents"],
+  "author": "Kyle Krancher (Train & Able) <kyle@trainandable.net>",
+  "homepage": "https://www.trainandable.net/workout-plan-generator",
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

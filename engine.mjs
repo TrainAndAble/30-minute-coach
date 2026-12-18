@@ -1,0 +1,634 @@
+// Generated from engine.js by scripts/sync-engine.mjs. Edit engine.js, not this file.
+/* Train & Able Short Session Program Builder: the rules engine.
+   One file, shared by the web tool on trainandable.net and the MCP server.
+   Rules come from Kyle Krancher's own coaching (brand/training-methodology.md, his YouTube channel and his
+   Train & Able program emails). Lines marked FILLED are plain progressive-overload or OPEX-style defaults
+   added where he has not stated a rule; see spec.md for the source of every rule.
+   No dashes in user-facing text. No user data is stored anywhere by this file. */
+var SSB = (function () {
+  'use strict';
+
+  var VERSION = '1.0.0';
+  var NAME = '30-Minute Coach (30MC)'; // Kyle's pick 12/18; subtitle and page address carry the search terms
+  var SUBTITLE = 'Free short workout plan generator by Train & Able';
+  var SITE = 'https://www.trainandable.net';
+  var PAGE = SITE + '/workout-plan-generator';
+  var BOOK = 'https://calendar.app.google/2cLFa5raXzEHimEp8';
+  var SAFETY = 'General coaching education, not medical advice. Stop for sharp or shooting pain, chest pain, dizziness or unusual breathlessness, and see a doctor or physical therapist. Dull, nagging discomfort at 5 out of 10 or worse for 2 weeks or more also means see a doctor or physical therapist.';
+
+  /* Equipment. Floor, your bodyweight, a wall and a counter are always assumed. */
+  var EQUIPMENT = {
+    db: 'Dumbbells or kettlebells (any weight, even one)',
+    bench: 'A bench, step, box or sturdy chair',
+    bar: 'A pull-up bar',
+    band: 'A resistance band you can anchor in a door',
+    barbell: 'A barbell, plates and a squat rack',
+    cable: 'A cable machine or gym machines',
+    trx: 'A suspension trainer (TRX or rings)',
+    rope: 'A jump rope',
+    cardio: 'A bike, rower or treadmill'
+  };
+  var GYM = ['db', 'bench', 'bar', 'band', 'barbell', 'cable', 'trx', 'rope', 'cardio'];
+
+  /* Training styles people can pick. Kyle: pick what the client likes and can do well;
+     "If they like doing the exercise, chances are they're going to do it more often." */
+  var STYLES = {
+    weights: 'Lifting weights',
+    bodyweight: 'Bodyweight moves',
+    kettlebell: 'Kettlebells',
+    circuits: 'Fast circuits, less resting',
+    cardio: 'A little cardio at the end',
+    mobility: 'Extra stretching and mobility'
+  };
+
+  var PATTERNS = {
+    squat: 'Squat', hinge: 'Hinge', hpush: 'Push (chest)', vpush: 'Push (overhead)', hpull: 'Pull (row)', vpull: 'Pull (vertical)',
+    lunge: 'Lunge or single leg', core_ae: 'Core: resist arching', core_ar: 'Core: resist twisting', core_flex: 'Core: bend',
+    core_ext: 'Core: back side', carry: 'Carry', cond: 'Conditioning'
+  };
+
+  /* Exercise library: [id, name, pattern, needs (all required), level 1 to 3, cue, source]
+     source: K = Kyle's own pick or wording, F = filled (standard coaching choice). */
+  var LIB = [
+    // squat
+    ['box_squat', 'Box squat to a chair', 'squat', ['bench'], 1, 'Sit back until you touch the chair, then stand. Feet stay fully planted.', 'K'],
+    ['air_squat', 'Air squat', 'squat', [], 1, 'Feet fully planted, flat back with its natural small arch, ribs over hips.', 'K'],
+    ['goblet_squat', 'Goblet squat', 'squat', ['db'], 1, 'Hold the weight at your chest and sit between your heels.', 'F'],
+    ['cw_squat', 'Counterweighted squat', 'squat', ['db'], 1, 'Hold a light weight out in front to help you sit deeper with balance.', 'K'],
+    ['pause_squat', 'Pause squat (3 seconds at the bottom)', 'squat', [], 2, 'Brace, sit, hold 3 seconds, stand. Lower slowly.', 'K'],
+    ['db_front_squat', 'Dumbbell front squat (2 seconds down, 2 seconds up)', 'squat', ['db'], 2, 'Tempo matters more than the load.', 'K'],
+    ['leg_press', 'Leg press', 'squat', ['cable'], 1, 'Lower until your low back wants to round, then press.', 'F'],
+    ['back_squat', 'Barbell back squat', 'squat', ['barbell'], 3, 'Earn your right to go heavy: smallest jumps you can.', 'K'],
+    ['front_squat', 'Barbell front squat', 'squat', ['barbell'], 3, 'Elbows high, brace, stand tall.', 'K'],
+    // hinge
+    ['glute_bridge', 'Glute bridge', 'hinge', [], 1, 'Drive through your heels, squeeze at the top for a second.', 'K'],
+    ['band_gm', 'Banded good morning', 'hinge', ['band'], 1, 'Push your hips back with a flat back, stand by squeezing your glutes.', 'F'],
+    ['db_rdl', 'Dumbbell Romanian deadlift', 'hinge', ['db'], 1, 'Soft knees, push hips back, weights slide down your thighs.', 'K'],
+    ['back_ext', 'Back extension machine', 'hinge', ['cable'], 1, 'Hinge at the hips, not the low back.', 'F'],
+    ['sl_bridge', 'Single-leg glute bridge', 'hinge', [], 2, 'Keep your hips level as you lift.', 'K'],
+    ['hip_thrust', 'Hip thrust (shoulders on a bench)', 'hinge', ['bench'], 2, 'Chin tucked, ribs down, finish with your glutes.', 'F'],
+    ['sl_rdl', 'Single-leg Romanian deadlift', 'hinge', [], 2, 'Reach the free leg back like a seesaw. Hold a wall if needed.', 'F'],
+    ['kb_swing', 'Kettlebell or dumbbell swing', 'hinge', ['db'], 2, 'Snap the hips, the arms just guide the weight.', 'F'],
+    ['bb_rdl', 'Barbell Romanian deadlift', 'hinge', ['barbell'], 2, 'Bar close, hips back, flat back.', 'F'],
+    ['bb_deadlift', 'Barbell deadlift', 'hinge', ['barbell'], 3, 'Brace before the bar leaves the floor.', 'F'],
+    // horizontal push
+    ['incline_pu', 'Incline push-up (hands on a counter or bench)', 'hpush', [], 1, 'Body in one line from head to heels. Lower your hands to make it harder.', 'F'],
+    ['fist_incline_pu', 'Incline push-up on fists or dumbbell handles', 'hpush', [], 1, 'Straight wrists, knuckles down. Same body line as a regular push-up.', 'F'],
+    ['db_floor_press', 'Dumbbell floor press', 'hpush', ['db'], 1, 'Pause your elbows on the floor each rep.', 'F'],
+    ['band_press', 'Band chest press', 'hpush', ['band'], 1, 'Anchor the band behind you, press straight ahead.', 'F'],
+    ['machine_press', 'Machine or cable chest press', 'hpush', ['cable'], 1, 'Shoulders down and back.', 'F'],
+    ['slow_pu', 'Slow push-up (4 seconds down)', 'hpush', [], 2, 'Four seconds down, push up with control.', 'K'],
+    ['pushup', 'Push-up', 'hpush', [], 2, 'Elbows about 45 degrees from your sides.', 'K'],
+    ['db_bench', 'Dumbbell bench press', 'hpush', ['db', 'bench'], 2, 'Lower to chest level with control.', 'F'],
+    ['feet_up_pu', 'Feet-elevated push-up', 'hpush', ['bench'], 3, 'Feet on the bench, body stays in one line.', 'F'],
+    ['bb_bench', 'Barbell bench press', 'hpush', ['barbell', 'bench'], 3, 'Feet planted, bar to mid chest.', 'F'],
+    // vertical push
+    ['band_ohp', 'Band overhead press', 'vpush', ['band'], 1, 'Stand on the band, press overhead without arching.', 'F'],
+    ['hk_db_press', 'Half-kneeling dumbbell press', 'vpush', ['db'], 1, 'Squeeze the glute of the down knee so your low back stays quiet.', 'F'],
+    ['pike_pu', 'Pike push-up', 'vpush', [], 2, 'Hips high, head travels toward the floor between your hands.', 'F'],
+    ['db_ohp', 'Standing dumbbell overhead press', 'vpush', ['db'], 2, 'Ribs down, press up and slightly back.', 'F'],
+    ['wall_walk', 'Wall walk (only as high as you can safely go)', 'vpush', [], 3, 'Walk up as high as you can safely go, then back down.', 'K'],
+    ['bb_ohp', 'Barbell overhead press', 'vpush', ['barbell'], 3, 'Squeeze glutes, press the bar past your face.', 'F'],
+    // horizontal pull
+    ['back_widow', 'Back widow (elbows press into the floor)', 'hpull', [], 1, 'Lie on your back, drive elbows down to lift your upper back.', 'F'],
+    ['prone_yt', 'Prone Y and T raise', 'hpull', [], 1, 'Face down, thumbs up, lift with your upper back.', 'F'],
+    ['db_row', 'One-arm dumbbell row', 'hpull', ['db'], 1, 'Pull the elbow to your back pocket.', 'F'],
+    ['band_row', 'Band row', 'hpull', ['band'], 1, 'Squeeze your shoulder blades together at the end.', 'F'],
+    ['cable_row', 'Seated cable row', 'hpull', ['cable'], 1, 'Tall chest, pull to your belly button.', 'F'],
+    ['trx_row', 'Suspension trainer row', 'hpull', ['trx'], 1, 'Walk your feet forward to make it harder.', 'F'],
+    ['cs_db_row', 'Chest-supported dumbbell row', 'hpull', ['db', 'bench'], 2, 'Chest on the incline bench, no swinging.', 'F'],
+    ['inverted_row', 'Inverted row (bar in a rack)', 'hpull', ['barbell'], 2, 'Body straight, pull your chest to the bar.', 'F'],
+    // vertical pull
+    ['floor_pulldown', 'Floor pulldown (face down, Y to W)', 'vpull', [], 1, 'Reach long, then pull elbows into your back pockets.', 'F'],
+    ['band_pulldown', 'Band lat pulldown', 'vpull', ['band'], 1, 'Anchor the band high, pull elbows to your ribs.', 'F'],
+    ['lat_pulldown', 'Lat pulldown', 'vpull', ['cable'], 1, 'Pull to the top of your chest, no leaning back.', 'F'],
+    ['dead_hang', 'Dead hang', 'vpull', ['bar'], 1, 'Hang, shoulders active. Builds grip for pull-ups.', 'F'],
+    ['neg_pullup', 'Slow negative pull-up', 'vpull', ['bar', 'bench'], 2, 'Jump off a bench, chair or box and lower yourself as slow as possible. The slower the better!', 'K'],
+    ['chinup', 'Chin-up or pull-up', 'vpull', ['bar'], 3, 'Make every rep in the last 3 sessions with good form, then move on.', 'K'],
+    // lunge and single leg
+    ['split_squat_bottom', 'Split squat from the bottom', 'lunge', [], 1, 'Start with the back knee down, front heel planted, drive up through back toes and front heel. Pad under the knee if needed.', 'K'],
+    ['ip_rev_lunge', 'In-place reverse lunge', 'lunge', [], 1, 'Step back, lower, return. No forward momentum.', 'K'],
+    ['step_up', 'Step-up', 'lunge', ['bench'], 1, 'Whole foot on the step, push through that heel.', 'K'],
+    ['split_squat', 'Split squat', 'lunge', [], 1, 'Feet hip width apart, not on a tightrope.', 'K'],
+    ['db_rev_lunge', 'Dumbbell reverse lunge', 'lunge', ['db'], 2, 'Weights in your hands, never on your back.', 'K'],
+    ['lateral_lunge', 'Lateral lunge', 'lunge', [], 2, 'Sit into one hip, other leg straight.', 'F'],
+    ['bss', 'Bulgarian split squat', 'lunge', ['bench'], 2, 'Back foot on the bench, most of the weight on the front leg.', 'K'],
+    ['carry_lunge', 'Farmer-carry walking lunge', 'lunge', ['db'], 3, 'Weights at your sides, tall chest, soft knee touch.', 'K'],
+    // core
+    ['plank', 'Forearm plank', 'core_ae', [], 1, 'Planks train resisting arching. Squeeze glutes, ribs down.', 'K'],
+    ['dead_bug', 'Dead bug', 'core_ae', [], 1, 'Low back stays heavy on the floor.', 'F'],
+    ['reach_march', 'Overhead-reach march', 'core_ae', [], 1, 'Inhale knee up, exhale lower, abs braced.', 'K'],
+    ['side_plank', 'Side plank (on your forearm)', 'core_ar', [], 1, 'Hips stacked and high.', 'K'],
+    ['pallof', 'Pallof press', 'core_ar', ['band'], 1, 'Press straight out and do not let the band twist you.', 'K'],
+    ['cable_pallof', 'Cable Pallof press', 'core_ar', ['cable'], 1, 'Half kneeling or tall kneeling, resist the pull.', 'K'],
+    ['db_twist', 'Standing dumbbell twist', 'core_ar', ['db'], 1, 'Exhale into the twist, inhale back through center.', 'K'],
+    ['side_plank_rot', 'Side plank rotation', 'core_ar', [], 2, 'Thread the top arm under, then reach to the ceiling.', 'K'],
+    ['crunch', 'Crunch', 'core_flex', [], 1, 'Curl ribs toward hips, exhale on the way up.', 'K'],
+    ['knee_tuck', 'Seated knee tuck on a chair edge', 'core_flex', ['bench'], 1, 'Heels up to make it harder.', 'K'],
+    ['situp', 'Sit-up', 'core_flex', [], 1, 'Feet anchored, smooth tempo.', 'K'],
+    ['v_up', 'V-up', 'core_flex', [], 2, 'Reach hands to feet, lower slowly.', 'K'],
+    ['reverse_plank', 'Reverse plank', 'core_ext', [], 1, 'Reverse planks train resisting bending forward.', 'K'],
+    ['superman', 'Superman hold', 'core_ext', [], 1, 'Lift arms and legs, long neck.', 'F'],
+    ['bext_hold', 'Back-extension hold', 'core_ext', ['cable'], 2, 'Hold a straight line from head to heels.', 'K'],
+    // carry
+    ['backpack_carry', 'Suitcase carry (loaded backpack, jug or bag in one hand)', 'carry', [], 1, 'Shoulders back and down, do not lean.', 'K'],
+    ['suitcase_carry', 'Suitcase carry', 'carry', ['db'], 1, 'One weight, walk tall, switch hands halfway.', 'K'],
+    ['farmer_carry', 'Farmer carry', 'carry', ['db'], 1, 'Two weights, short quick steps.', 'F'],
+    // conditioning
+    ['jacks', 'Jumping jacks', 'cond', [], 1, 'Easy rhythm.', 'K'],
+    ['march', 'Brisk march or stair climbs', 'cond', [], 1, 'Low and slow: you can still sing along to your music.', 'K'],
+    ['climbers', 'Mountain climbers', 'cond', [], 2, 'Hips level, quick feet.', 'K'],
+    ['cardio_machine', 'Bike, rower or treadmill', 'cond', ['cardio'], 1, 'Conversational pace unless the plan says otherwise.', 'F'],
+    ['jump_rope', 'Jump rope', 'cond', ['rope'], 1, 'Small hops, relaxed shoulders.', 'K'],
+    ['burpee', 'Burpee', 'cond', [], 3, 'Step back and up instead of jumping if you need to.', 'K']
+  ].map(function (r) { return { id: r[0], name: r[1], pattern: r[2], needs: r[3], level: r[4], cue: r[5], source: r[6] }; });
+
+  var BY_ID = {}; LIB.forEach(function (x) { BY_ID[x.id] = x; });
+
+  var LEVELS = {
+    new: { max: 1, label: 'New, or back after 3 or more months off' },
+    some: { max: 2, label: 'Training at least 3 months' },
+    experienced: { max: 3, label: 'Training a year or more' }
+  };
+  var GOALS = {
+    health: 'Feel better and keep up with my kids',
+    muscle: 'Build muscle',
+    strength: 'Get stronger'
+  };
+
+  /* Time budgets per session length. Rest from Kyle: 45 seconds to 1:30 between exercises and supersets. */
+  var TIME = {
+    20: { warm: 4, rounds: 2, rest: 25, restText: '20 to 30 seconds', finisher: 0, cool: 1 },
+    30: { warm: 5, rounds: 3, rest: 45, restText: '45 seconds', finisher: 0, cool: 1 },
+    45: { warm: 6, rounds: 3, rest: 60, restText: '60 seconds, up to 90 on the first pair', finisher: 5, cool: 2 }
+  };
+
+  /* Day templates. Kyle: one move from each main pattern per workout, supersets of moves that do not compete:
+     squat with pull, hinge with push, core with lunge. Three different workouts that follow the same pattern. */
+  var FULL = [
+    { tag: 'A', pairs: [['squat', 'hpull'], ['hinge', 'hpush'], ['lunge', 'core_ae']] },
+    { tag: 'B', pairs: [['squat', 'vpull'], ['hinge', 'vpush'], ['lunge', 'core_ar']] },
+    { tag: 'C', pairs: [['squat', 'hpull'], ['hinge', 'hpush'], ['lunge', 'core_flex']] }
+  ];
+  /* Kyle for 4+ days: "I'd do lower one day, then upper the next, and flip between those." */
+  var SPLIT = [
+    { tag: 'Lower A', pairs: [['squat', 'core_ae'], ['hinge', 'core_ar'], ['lunge', 'carry']] },
+    { tag: 'Upper A', pairs: [['hpush', 'hpull'], ['vpush', 'vpull'], ['core_flex', 'core_ext']] },
+    { tag: 'Lower B', pairs: [['squat', 'core_ar'], ['hinge', 'core_ae'], ['lunge', 'carry']] },
+    { tag: 'Upper B', pairs: [['hpush', 'vpull'], ['vpush', 'hpull'], ['core_flex', 'core_ext']] }
+  ];
+  var DAYNAMES = { 2: ['Monday', 'Thursday'], 3: ['Monday', 'Wednesday', 'Friday'], 4: ['Monday', 'Tuesday', 'Thursday', 'Friday'] };
+
+  /* Six-week block. Kyle: hold a method at least four weeks, ideally six, before judging it; first month do less than you think;
+     smallest possible weight increases; retest a low-skill countable baseline. Reps-in-tank targets and the lighter week 6 are FILLED. */
+  var WEEKS = [
+    { week: 1, focus: 'Learn the moves', effort: 'Stop each set with 3 to 4 good reps still in the tank. Do less than you think. Once this week, take your last set of push-ups (any version) to the last clean rep, so you learn what "2 left" feels like.', roundsDelta: 0 },
+    { week: 2, focus: 'Same moves, smoother', effort: 'Stop with about 3 reps in the tank.', roundsDelta: 0 },
+    { week: 3, focus: 'Start adding', effort: 'Stop with about 2 reps in the tank. Add weight or reps where the rule says.', roundsDelta: 0 },
+    { week: 4, focus: 'Build', effort: 'Stop with about 2 reps in the tank.', roundsDelta: 0 },
+    { week: 5, focus: 'Hardest week', effort: 'Stop with 1 to 2 reps in the tank. Form stays clean on every rep.', roundsDelta: 0 },
+    { week: 6, focus: 'Lighter week and retest', effort: 'One less round of each pair, same weights, 3 to 4 reps in the tank. Lighter, not a week off. Retest your baseline on the last day.', roundsDelta: -1 }
+  ];
+
+  function has(equipment, needs) { for (var i = 0; i < needs.length; i++) if (equipment.indexOf(needs[i]) < 0) return false; return true; }
+
+  function normEquip(list, place) {
+    var out = [];
+    (list || []).forEach(function (e) { e = String(e).toLowerCase(); if (EQUIPMENT[e] && out.indexOf(e) < 0) out.push(e); });
+    if (place === 'gym') GYM.forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); });
+    return out;
+  }
+
+  /* Ranked options for a pattern: highest level the person is ready for first, then easier, then harder. */
+  /* Injury scope. Kyle's picks first (knees: box squat, split squat from the bottom; hips: counterweighted squat;
+     bad knees: no stepping). Exclusions are conservative FILLED defaults: move the load to the hands, skip jumping,
+     skip overhead work for shoulders. */
+  var AVOID = {
+    knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing'],
+    back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'burpee'],
+    shoulders: ['bb_ohp', 'db_ohp', 'hk_db_press', 'band_ohp', 'pike_pu', 'wall_walk', 'bb_bench', 'feet_up_pu', 'chinup', 'neg_pullup', 'dead_hang', 'burpee'],
+    hips: ['lateral_lunge', 'bss', 'carry_lunge', 'back_squat', 'pause_squat', 'kb_swing'],
+    wrists: ['pushup', 'slow_pu', 'feet_up_pu', 'pike_pu', 'wall_walk', 'climbers', 'burpee', 'incline_pu', 'side_plank_rot'],
+    neck: ['back_squat', 'situp', 'v_up', 'crunch', 'wall_walk', 'pike_pu', 'burpee']
+  };
+  var PREFER = { knees: ['box_squat', 'split_squat_bottom', 'glute_bridge'], back: ['goblet_squat', 'glute_bridge', 'split_squat_bottom', 'dead_bug'], hips: ['cw_squat', 'step_up', 'glute_bridge'], shoulders: ['db_row', 'band_row', 'incline_pu'], wrists: ['db_floor_press', 'fist_incline_pu', 'dead_bug'], neck: ['dead_bug', 'goblet_squat'] };
+  var LOW_IMPACT = ['burpee', 'jacks', 'jump_rope', 'climbers'];
+  var FALLBACK = { vpush: 'hpush', vpull: 'hpull', hpush: 'vpush', hpull: 'vpull', lunge: 'hinge', core_ext: 'core_ae', core_flex: 'core_ae', carry: 'core_ar' };
+  var CTX = { avoid: {}, prefer: {} }; // set per build
+
+  var KB = { goblet_squat: 1, kb_swing: 1, suitcase_carry: 1, farmer_carry: 1, db_rdl: 1, hk_db_press: 1, db_row: 1 };
+  function likeScore(x, styles) {
+    var sc = CTX.prefer[x.id] ? 10 : 0;
+    if (!styles || !styles.length) return sc;
+    if (styles.indexOf('bodyweight') >= 0 && !x.needs.length) sc += 2;
+    if (styles.indexOf('weights') >= 0 && x.needs.length && x.needs.indexOf('band') < 0) sc += 2;
+    if (styles.indexOf('kettlebell') >= 0 && KB[x.id]) sc += 3;
+    return sc;
+  }
+  function options(pattern, equipment, level, styles) {
+    var max = (LEVELS[level] || LEVELS.new).max;
+    var ok = LIB.filter(function (x) { return x.pattern === pattern && has(equipment, x.needs) && !CTX.avoid[x.id]; });
+    var under = ok.filter(function (x) { return x.level <= max; }).sort(function (a, b) {
+      var l = likeScore(b, styles) - likeScore(a, styles);
+      if (l) return l;
+      if (b.level !== a.level) return b.level - a.level;
+      return b.needs.length - a.needs.length; // loaded options first: they progress in smaller steps
+    });
+    var over = ok.filter(function (x) { return x.level > max; }).sort(function (a, b) { return a.level - b.level; });
+    return under.concat(over);
+  }
+
+  function easier(ex, equipment) {
+    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && x.level <= ex.level && has(equipment, x.needs); })
+      .sort(function (a, b) { return b.level - a.level; });
+  }
+  function harder(ex, equipment) {
+    return LIB.filter(function (x) { return x.pattern === ex.pattern && x.id !== ex.id && x.level > ex.level && has(equipment, x.needs); })
+      .sort(function (a, b) { return (a.level - b.level) || (b.needs.length - a.needs.length); });
+  }
+
+  /* Reps. Kyle (beginners): 8 to 12 upper body, 15 to 20 lower body, 3 sets. Every rep range builds muscle and strength;
+     pick by goal and enjoyment. Strength goal for trained people: 5 to 8 on the first pair (FILLED). Core 8 to 12 per side (Kyle). */
+  var HOLDS = { plank: 1, side_plank: 1, reverse_plank: 1, superman: 1, bext_hold: 1, dead_hang: 1 };
+  var CARRY = { backpack_carry: 1, suitcase_carry: 1, farmer_carry: 1 };
+  function reps(ex, goal, level, pairIndex) {
+    if (HOLDS[ex.id]) return level === 'new' ? '20 to 30 seconds' : '30 to 45 seconds';
+    if (CARRY[ex.id]) return '30 to 40 steps' + (ex.id === 'farmer_carry' ? '' : ' each hand');
+    if (ex.id === 'wall_walk') return '2 to 4 walks';
+    if (ex.id === 'neg_pullup') return '3 to 5 slow reps';
+    if (ex.id === 'chinup') return level === 'experienced' ? '4 to 8 reps' : '3 to 6 reps';
+    if (ex.pattern === 'cond') return '40 seconds';
+    var core = ex.pattern.indexOf('core') === 0;
+    var lower = ex.pattern === 'squat' || ex.pattern === 'hinge' || ex.pattern === 'lunge';
+    var side = (ex.pattern === 'lunge' || /single|one-arm|side plank|twist|pallof/i.test(ex.name)) ? ' each side' : '';
+    // Single-leg work counts each side, so it uses the upper range (FILLED) to keep sets about the same length.
+    if (side && lower) lower = false;
+    if (core) return '8 to 12 reps' + (side || (ex.pattern === 'core_ar' ? ' each side' : ''));
+    if (goal === 'strength' && level !== 'new' && pairIndex === 0 && ex.needs.length) return '5 to 8 reps' + side;
+    // Lower body: 10 to 15 when the move is loaded (Iversen 2021; ACSM 2026), Kyle's 15 to 20 when it is bodyweight only,
+    // because light sets only work when the last reps are hard.
+    var loaded = ex.needs.some(function (n) { return ['db', 'barbell', 'cable', 'band', 'trx'].indexOf(n) >= 0; });
+    if (lower) return (loaded ? '10 to 15' : '15 to 20') + ' reps' + side;
+    return '8 to 12 reps' + side;
+  }
+  function repRange(text) { var m = /(\d+) to (\d+)/.exec(text); return m ? [+m[1], +m[2]] : null; }
+
+  /* Seconds of work for one set, used only to check that a session fits its time. */
+  function setSeconds(text) {
+    var r = repRange(text) || [10, 10];
+    var hi = r[1];
+    if (/seconds/.test(text)) return hi;
+    if (/steps/.test(text)) return 45;
+    var each = /each/.test(text) ? 2 : 1;
+    return Math.min(90, Math.round(hi * 2.2 * each));
+  }
+
+  function warmup(minutes) {
+    // Kyle's standard warm-up, general to specific, low to high intensity.
+    var w = ['2 minutes of easy cardio of your choice (march, jacks, bike)', 'Arm circles and arm swings', '5 slow push-ups, then 10 inchworms', 'Knee-to-chest and heel-to-butt pulls', '5 pausing squats, then 10 air squats'];
+    if (minutes >= 45) w.push('Then 1 or 2 light warm-up sets of your first exercise');
+    return w;
+  }
+
+  /* Pick the move for each slot so the A, B and C days use different moves where the equipment allows. */
+  function pick(pattern, equipment, level, used, styles) {
+    var opts = options(pattern, equipment, level, styles);
+    if (!opts.length && FALLBACK[pattern]) { pattern = FALLBACK[pattern]; opts = options(pattern, equipment, level, styles); }
+    if (!opts.length) return null;
+    var count = used[pattern] || 0; used[pattern] = count + 1;
+    var max = (LEVELS[level] || LEVELS.new).max;
+    var ready = opts.filter(function (x) { return x.level <= max; });
+    var pool = ready.length ? ready.slice(0, 3) : opts.slice(0, 1);
+    return pool[count % pool.length];
+  }
+
+  function minutesFor(day, t, rounds) {
+    var total = t.warm + t.cool + t.finisher;
+    day.pairs.forEach(function (p) {
+      var work = p.moves.reduce(function (s, m) { return s + setSeconds(m.reps) + 10; }, 0); // 10 s to switch
+      total += ((p.rounds || rounds) * (work + 2 * t.rest)) / 60;
+    });
+    return Math.round(total);
+  }
+
+  function build(input) {
+    input = input || {};
+    var minutes = [20, 30, 45].indexOf(+input.minutes) >= 0 ? +input.minutes : 30;
+    var asked = [2, 3, 4].indexOf(+input.days) >= 0 ? +input.days : 3;
+    // Training history sets the level when given (interview), otherwise the level answer (older clients).
+    var AGE = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
+    var level = AGE[input.training_age] || (LEVELS[input.level] ? input.level : 'new');
+    var goal = GOALS[input.goal] ? input.goal : 'health';
+    var place = input.place === 'gym' ? 'gym' : 'home';
+    var styles = (input.styles || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return STYLES[x]; });
+    var circuit = styles.indexOf('circuits') >= 0;
+    var equipment = normEquip(input.equipment, place);
+    var notes = [];
+    // Injury scope, body size and lifestyle: used here to shape the plan, never stored by any caller.
+    var injuries = (input.injuries || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return AVOID[x]; });
+    CTX = { avoid: {}, prefer: {} };
+    injuries.forEach(function (a) { AVOID[a].forEach(function (id) { CTX.avoid[id] = 1; }); PREFER[a].forEach(function (id) { CTX.prefer[id] = 1; }); });
+    var bmi = null, h = +input.height_in, w = +input.weight_lb;
+    if (h >= 48 && h <= 96 && w >= 70 && w <= 700) bmi = 703 * w / (h * h);
+    var lowImpact = input.low_impact === false ? false : (!!input.low_impact || (bmi !== null && bmi >= 35) || injuries.indexOf('knees') >= 0 || !!input.postpartum);
+    if (lowImpact) LOW_IMPACT.forEach(function (id) { CTX.avoid[id] = 1; });
+    // Postpartum (ACOG 2020): no jumping, no crunch-style flexion early on, gentle core first. FILLED exclusions.
+    if (input.postpartum) ['situp', 'v_up', 'crunch', 'burpee', 'climbers'].forEach(function (id) { CTX.avoid[id] = 1; }), CTX.prefer.dead_bug = 1, CTX.prefer.glute_bridge = 1;
+    var screen = !!input.health_flag || !!input.known_condition;
+    if (input.postpartum) {
+      level = 'new';
+      notes.push('You had a baby in the last year. Get the okay from your doctor or midwife first, especially after a C-section or complications. This plan starts at week 1 volume with no jumping. Leaking, heaviness or pain in the pelvis means back off and ask about pelvic floor physical therapy.');
+    }
+    if (screen) {
+      level = 'new';
+      notes.push('You said a doctor has told you to limit exercise, you have a heart, lung, kidney or blood sugar condition, or you get chest pain, dizziness or sharp joint pain when active. Check with your doctor or a physical therapist before you start, and bring this plan with you. I set it to the gentlest level.');
+    }
+    if (input.injury_acute) notes.push('You said something hurts now or was injured recently. See a doctor or physical therapist before you train it. This plan works around the area you named, and nothing here should hurt: sharp or shooting pain means stop.');
+    if (injuries.length) notes.push('Built around your ' + injuries.join(', ') + ': moves that usually bother those areas are left out or swapped for joint-friendly versions. If a move still bothers you, use the swap rule or skip it that day.');
+    if (lowImpact && !injuries.length && !input.postpartum) notes.push('No jumping in this plan. Every move keeps a foot on the floor, which is easier on the joints and just as effective for strength.');
+    var days = asked;
+    // Kyle: start at 2 to 3 days and build; 0 to 5 days means the first missed week feels like failure.
+    var now = +input.current_sessions;
+    if (input.current_sessions != null && now === 0 && asked >= 3 && level !== 'experienced') {
+      days = 2;
+      notes.push('You are not training right now, so start at 2 days for the first three weeks and add the 3rd day in week 4 if the first two feel steady. Committing to too much too soon is the biggest reason people quit.');
+    } else if (asked === 4 && level === 'new') {
+      days = 3;
+      notes.push('You asked for 4 days. Start at 3 and make the 4th day a 20 to 30 minute walk. Committing to too much too soon is the biggest reason people quit. Move to 4 days after six weeks.');
+    }
+    var life = [];
+    if (input.sleep === 'under_6') life.push('You are sleeping under 6 hours. On short-sleep days keep 3 or more reps in the tank and drop a round; recovery comes from sleep, not the workout. Going to bed and waking at the same times helps most.');
+    if (input.stress === 'high') life.push('Stress is high right now, so treat week 5 like week 4 and skip the push. Training should take stress off your plate, not add to it.');
+    if (input.job === 'desk') life.push('Desk job: every 20 to 30 minutes, get up and move. Coach Kyle\'s minimum is 20 feet for 20 seconds; 2 minutes of easy walking is even better for blood sugar. Aim for 7,000 steps a day.');
+    if (input.kids_under_5) life.push('Little kids at home: the 20 minute option fits naptime. If a session gets cut short, do pair A and call it a win. Something beats nothing.');
+    // Time can differ by day: minutes_by_day overrides the default for each workout in order.
+    function timeFor(m) {
+      var x = Object.assign({}, TIME[m]);
+      if (styles.indexOf('cardio') >= 0 && !x.finisher) { x.finisher = m === 20 ? 2 : 3; x.warm = Math.max(3, x.warm - 1); }
+      if (circuit) { x.rest = { 20: 15, 30: 20, 45: 30 }[m]; x.restText = 'about ' + x.rest + ' seconds between moves'; }
+      return x;
+    }
+    var byDay = (input.minutes_by_day || []).map(Number).map(function (m) { return [20, 30, 45].indexOf(m) >= 0 ? m : null; });
+    var t = timeFor(minutes);
+    var templates = days === 4 ? SPLIT : FULL.slice(0, days);
+    var used = {};
+    var sessions = templates.map(function (tpl, i) {
+      var sm = byDay[i] || minutes, t = timeFor(sm);
+      var pairs = tpl.pairs.map(function (pr, pi) {
+        var moves = pr.map(function (pattern) {
+          var ex = pick(pattern, equipment, level, used, styles);
+          if (!ex) return null;
+          var r = reps(ex, goal, level, pi);
+          var e = easier(ex, equipment)[0], h = harder(ex, equipment)[0];
+          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: ex.cue, easier: e ? e.name : null, harder: h ? h.name : null };
+        }).filter(Boolean);
+        return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
+      });
+      var finisher = null;
+      if (t.finisher) {
+        var c = options('cond', equipment, level, styles).filter(function (x) { return x.id !== 'burpee'; })[0];
+        // OPEX-style aerobic base work, FILLED: easy, conversational, steady.
+        finisher = { minutes: t.finisher, text: t.finisher + ' minutes of ' + c.name.toLowerCase() + ' at a pace where you could still sing along to your music. Skipping it a lot? Do it first, or as a walk later in the day.' };
+      }
+      var s = { day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
+        format: circuit ? 'circuit' : 'supersets',
+        cooldown: styles.indexOf('mobility') >= 0 ? 'Mobility: 1 minute each pec stretch, pigeon pose each side, saddle stretch and a slow toe touch (about 5 minutes; do it after the session or that evening)'
+          : (sm >= 45 ? '2 minutes easy cardio, then 1 minute each pec stretch, pigeon pose and saddle stretch' : '1 minute easy walk and a pec stretch') };
+      s.estimated_minutes = minutesFor(s, t, t.rounds);
+      Object.defineProperty(s, '_t', { value: t, enumerable: false });
+      return s;
+    });
+    // Trim to fit: if a session runs long, the last pair drops a round, then the middle pair (never below 2).
+    sessions.forEach(function (s) {
+      for (var k = s.pairs.length - 1; k >= 1 && s.estimated_minutes > s.minutes + 2; k--) {
+        if (s.pairs[k].rounds > 2) { s.pairs[k].rounds--; s.estimated_minutes = minutesFor(s, s._t, s._t.rounds); }
+      }
+    });
+    var offDays = days === 2 ? 'Walk on 2 or 3 of your off days.' : 'Walk on your off days.';
+    return {
+      tool: NAME, version: VERSION,
+      summary: { minutes: minutes, days_per_week: days, level: LEVELS[level].label, goal: GOALS[goal], place: place, styles: styles.map(function (x) { return STYLES[x]; }),
+        equipment: equipment.length ? equipment.map(function (e) { return EQUIPMENT[e]; }) : ['Just you and the floor'] },
+      notes: notes,
+      how_to_run_it: [
+        circuit ? 'Run the whole workout as a circuit: every move once, back to back with short rests, then repeat for the rounds listed. Same moves, less waiting.'
+          : 'Do each pair as a superset: one set of the first move, rest, one set of the second move, rest, then repeat for the rounds listed.',
+        (circuit ? 'Rest ' + t.restText + '.' : 'Rest ' + t.restText + ' after each move.') + ' Rest lets the next set look as good as the first.',
+        'Run the same workouts for all six weeks. Coach Kyle: "the boring stuff works."',
+        offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
+      ],
+      baseline_test: {
+        when: 'Week 1, first workout, right after the warm-up. Retest at the end of week 6.',
+        test: lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.' : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.',
+        why: 'An early win keeps you going. Coach Kyle: "You start because you know you need to change, but you stay because you see it happening day in and day out."'
+      },
+      sessions: sessions,
+      weeks: WEEKS.map(function (w) { var x = (input.stress === 'high' && w.week === 5) ? WEEKS[3] : w; return { week: w.week, focus: w.week === 5 && x !== w ? 'Build (stress is high, so no extra push)' : w.focus, effort: x.effort, rounds: Math.max(1, t.rounds + w.roundsDelta) }; }),
+      lifestyle: life,
+      progression: progressionRules(),
+      research: RESEARCH,
+      when_life_happens: LIFE_SHORT,
+      after_week_6: 'Start the six weeks again with the harder version of each move, or the heavier weights you earned. Coach Kyle: "Be persistent in your goals but flexible with your methods."',
+      safety: SAFETY,
+      coach: 'Want a coach to check your form by video and adjust this as life changes? Book a free call with Kyle: ' + BOOK,
+      more: PAGE
+    };
+  }
+
+  /* Evidence behind the structure. Full citations in spec.md. */
+  var RESEARCH = [
+    'ACSM 2026 position stand: train all major muscle groups at least twice a week; 2 to 3 sets per exercise builds strength; home and bodyweight training work; going from no training to some training gives the biggest gains.',
+    'Time-efficient training (Iversen and colleagues, Sports Medicine 2021): supersets, compound moves and short, specific warm-ups cut session time without cutting results.',
+    'Loads from heavy to light build muscle when sets are taken close to failure (Schoenfeld and colleagues, 2017), so home weights work.',
+    'Reps in reserve (Helms and colleagues, 2016) lets effort adjust to the day: stop with a set number of good reps left.',
+    'Lighter weeks every 4 to 8 weeks are standard practice among strength coaches (Bell and colleagues, Delphi consensus, 2023).'
+  ];
+
+  /* The interview: one question at a time, then build. Used by the web tool and returned by the MCP interview tool. */
+  var INTERVIEW = [
+    { id: 'minutes', q: 'How many minutes can you give each workout, warm-up included?', type: 'one', options: { 20: '20 minutes', 30: '30 minutes', 45: '45 minutes' } },
+    { id: 'days', q: 'How many days a week can you reliably train?', type: 'one', options: { 2: '2 days', 3: '3 days', 4: '4 days' }, why: 'Pick what you can keep on your worst week, not your best one.' },
+    { id: 'minutes_by_day', q: 'Different time on some days? Set each workout, or skip to keep them all the same.', type: 'perday', optional: true, options: { 20: '20 min', 30: '30 min', 45: '45 min' } },
+    { id: 'place', q: 'Where will you train?', type: 'one', options: { home: 'At home', gym: 'At a gym' } },
+    { id: 'equipment', q: 'What do you have? Tick everything. Nothing is fine too.', type: 'many', options: EQUIPMENT, when: { place: 'home' } },
+    { id: 'history', q: 'Your training so far', type: 'group', fields: [
+      { id: 'training_age', q: 'How long have you trained consistently?', type: 'one', options: { none: 'Not yet, or not for a while', under_3_months: 'Under 3 months', '3_to_12_months': '3 to 12 months', '1_to_3_years': '1 to 3 years', '3_plus_years': '3 years or more' } },
+      { id: 'current_sessions', q: 'How many workouts a week are you doing right now?', type: 'one', options: { 0: 'None', 1: '1 or 2', 3: '3 or 4', 5: '5 or more' } }] },
+    { id: 'goal', q: 'What matters most right now?', type: 'one', options: GOALS },
+    { id: 'styles', q: 'What kind of training do you enjoy? Pick any.', type: 'many', options: STYLES, why: 'You do more of what you like.' },
+    { id: 'injury', q: 'Anything that bothers you?', type: 'group', why: 'I swap moves to work around it. None of this is saved.', fields: [
+      { id: 'injuries', q: 'Areas that get cranky or that you are working around (pick any)', type: 'many', options: { knees: 'Knees', back: 'Low back', shoulders: 'Shoulders', hips: 'Hips', wrists: 'Wrists or elbows', neck: 'Neck' } },
+      { id: 'injury_acute', q: 'Does any of it hurt right now, or was it injured in the last 6 weeks?', type: 'one', options: { false: 'No', true: 'Yes' } }] },
+    { id: 'body', q: 'Height and weight (optional)', type: 'numbers', optional: true, why: 'Only used to decide whether to keep the plan low impact. Never saved.', fields: [
+      { id: 'height_in', q: 'Height in inches (5 ft 8 in is 68)', min: 48, max: 96 }, { id: 'weight_lb', q: 'Weight in pounds', min: 70, max: 700 }] },
+    { id: 'lifestyle', q: 'Your week outside the gym (optional)', type: 'group', optional: true, why: 'The other 163 hours of the week matter more than the workouts. None of this is saved.', fields: [
+      { id: 'sleep', q: 'Sleep on most nights', type: 'one', options: { under_6: 'Under 6 hours', '6_to_7': '6 to 7 hours', '7_plus': '7 hours or more' } },
+      { id: 'stress', q: 'Stress lately', type: 'one', options: { low: 'Low', medium: 'Medium', high: 'High' } },
+      { id: 'job', q: 'Your work day', type: 'one', options: { desk: 'Mostly sitting', on_feet: 'On my feet', physical: 'Physical work' } },
+      { id: 'kids_under_5', q: 'Kids under 5 at home?', type: 'one', options: { false: 'No', true: 'Yes' } }] },
+    { id: 'health', q: 'Two quick safety questions', type: 'group', why: 'If either is yes, I keep it gentle and you check with your doctor first. These answers are never saved.', fields: [
+      { id: 'health_flag', q: 'Has a doctor told you to limit exercise, do you have a heart, lung, kidney or blood sugar condition, or do you get chest pain, dizziness or sharp joint pain when active?', type: 'one', options: { false: 'No', true: 'Yes' } },
+      { id: 'postpartum', q: 'Have you had a baby in the last 12 months?', type: 'one', options: { false: 'No', true: 'Yes' } }] }
+  ];
+
+  /* Fit one workout to the time someone has today (10 to 60 minutes). Same moves as their plan, so the log still lines up. */
+  function fitToday(input) {
+    input = input || {};
+    var today = Math.max(10, Math.min(60, Math.round(+input.minutes_today || 30)));
+    var plan = build(input);
+    var want = String(input.workout || '').toLowerCase().replace(/^workout\s+/, '').trim();
+    var idx = 0;
+    plan.sessions.forEach(function (s, i) { var n = s.name.toLowerCase().replace(/^workout\s+/, ''); if (want && (n === want || s.day.toLowerCase() === want)) idx = i; });
+    if (today >= 20) {
+      var m = today >= 45 ? 45 : today >= 30 ? 30 : 20;
+      var byDay = plan.sessions.map(function (s) { return s.minutes; }); byDay[idx] = m;
+      var again = build(Object.assign({}, input, { minutes_by_day: byDay }));
+      return { workout: again.sessions[idx], minutes_today: today, note: today === m ? 'Here is ' + again.sessions[idx].name + ' sized for ' + m + ' minutes.' : 'Sized for ' + m + ' minutes so it fits in your ' + today + '. Use any spare minutes for an easy walk.', safety: SAFETY };
+    }
+    var base = plan.sessions[idx];
+    var rounds = today >= 15 ? 3 : 2;
+    return {
+      workout: { day: base.day, name: base.name + ' (quick version)', minutes: today, warmup: ['2 minutes: easy march, arm circles, 10 air squats'], rest: '20 to 30 seconds', pairs: [Object.assign({}, base.pairs[0], { rounds: rounds })].concat(today >= 15 ? [Object.assign({}, base.pairs[1], { rounds: 2 })] : []), cooldown: '30 seconds of easy breathing' },
+      minutes_today: today,
+      note: 'Short on time: warm up 2 minutes, then pair A' + (today >= 15 ? ' and pair B' : '') + '. Something beats nothing, and the habit is the win. Count it as done in your log.',
+      safety: SAFETY
+    };
+  }
+
+  function progressionRules() {
+    return [
+      'Hit the top of the rep range on every set with clean form? Next time, make the smallest weight increase you can. Coach Kyle: "This keeps the joints happy and ensures they\'ve earned the right to increase."',
+      'No heavier weight at home? Add reps first, up to about 25 if the last few are hard. Then lower in 3 to 4 seconds (no slower) and lift with intent. Then add a 2 second pause. Then move to the harder version. Coach Kyle: "the tempo is more important than the load!"',
+      'Fell short of the bottom of the range? Keep the same weight next time. Short two sessions in a row on the same move? Drop the weight about 10 percent or use the easier version. (filled)',
+      'Write down your weights and reps every session so the next session has something to beat.'
+    ];
+  }
+
+  var LIFE = {
+    missed_one_week: { title: 'Missed a week', rule: 'Repeat the last week you finished. No catching up, no doubling up.', source: 'filled' },
+    missed_two_to_three_weeks: { title: 'Missed 2 or 3 weeks', rule: 'Go back two weeks in the plan, use about 80 percent of your last weights, and stop with 3 or 4 reps in the tank for the first week back.', source: 'filled' },
+    back_after_a_month_or_more: { title: 'Back after a month or more off', rule: 'Do half the sets and half the weight you were at when you stopped, and double your warm-up. Soreness lands a day or two later, so do less than you think you need to.', source: 'Kyle' },
+    sore: { title: 'Sore from last time', rule: 'Go anyway and commit to the warm-up only. If you still feel bad after it, go home. Movement helps soreness.', source: 'Kyle' },
+    sick_above_neck: { title: 'Sick, symptoms above the neck', rule: 'Stuffy nose or sore throat: train lighter, about half the rounds, easy effort.', source: 'Kyle, matches Mayo Clinic' },
+    sick_below_neck: { title: 'Sick, symptoms below the neck', rule: 'Chest congestion, fever, body aches or stomach bug: rest until it passes.', source: 'Kyle, matches Mayo Clinic' },
+    only_10_to_15_minutes: { title: 'Only 10 to 15 minutes today', rule: 'Do a 2 minute warm-up and pair A for as many rounds as fit. Something beats nothing, and the habit is the win.', source: 'filled' },
+    traveling: { title: 'Traveling or no equipment', rule: 'Use the no-equipment version of each move (swap_exercise with no equipment) and keep the same days. Slow the lowering to 4 seconds to make light work hard.', source: 'Kyle tempo rule, filled travel use' },
+    pain: { title: 'Something hurts', rule: 'Sharp or shooting pain: stop now. Dull and nagging: usually fine to continue, but swap the move if it goes above 3 out of 10 or feels worse the next day. If it sits at 5 out of 10 or worse for 2 weeks, see a primary care doctor or physical therapist. First ask what changed: how you slept, a different day of activity, or the new exercise.', source: 'Kyle; swap threshold filled' },
+    stalled: { title: 'Progress stalled', rule: 'Look past the scale and the bar: resting heart rate, form, more work at the same weight, the same workout in less time, how clothes fit. Hold a method four to six weeks before you judge it.', source: 'Kyle' }
+  };
+  var LIFE_SHORT = Object.keys(LIFE).map(function (k) { return LIFE[k].title + ': ' + LIFE[k].rule; });
+
+  function adjust(situation) {
+    var key = String(situation || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
+    var hit = LIFE[key];
+    if (!hit) return { error: 'Unknown situation. Use one of: ' + Object.keys(LIFE).join(', '), situations: Object.keys(LIFE) };
+    return { situation: key, title: hit.title, rule: hit.rule, source: hit.source, safety: SAFETY, coach: 'If life keeps getting in the way, a coach adjusts the plan with you: ' + BOOK };
+  }
+
+  /* Pain-specific squat and lunge picks are Kyle's (training-methodology.md). */
+  var DISCOMFORT = {
+    knees: { squat: 'box_squat', lunge: 'split_squat_bottom' },
+    back: { squat: 'goblet_squat', lunge: 'split_squat_bottom', hinge: 'glute_bridge' },
+    hips: { squat: 'cw_squat', lunge: 'step_up' }
+  };
+
+  var GENERIC = { squat: 'squat', squats: 'squat', hinge: 'hinge', deadlift: 'hinge', lunge: 'lunge', lunges: 'lunge', push: 'hpush', 'push up': 'hpush', pushup: 'hpush', press: 'vpush', pull: 'hpull', row: 'hpull', rows: 'hpull', 'pull up': 'vpull', pullup: 'vpull', core: 'core_ae', abs: 'core_flex', carry: 'carry', cardio: 'cond' };
+  function findExercise(q) {
+    if (!q) return null;
+    var s = String(q).toLowerCase().trim();
+    if (BY_ID[s]) return BY_ID[s];
+    if (GENERIC[s]) return null;
+    var exact = LIB.filter(function (x) { return x.name.toLowerCase() === s; })[0];
+    if (exact) return exact;
+    var words = s.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2; });
+    var best = null, score = 0;
+    LIB.forEach(function (x) {
+      var n = x.name.toLowerCase(), sc = 0;
+      words.forEach(function (w) { if (n.indexOf(w) >= 0) sc += w.length; });
+      if (sc > score) { score = sc; best = x; }
+    });
+    return score >= 4 ? best : null;
+  }
+
+  function swap(input) {
+    input = input || {};
+    var equipment = normEquip(input.equipment, input.place);
+    var reason = input.reason || 'no_equipment';
+    var ex = findExercise(input.exercise);
+    var gq = String(input.exercise || '').toLowerCase().trim();
+    var pattern = ex ? ex.pattern : (PATTERNS[input.pattern] ? input.pattern : (GENERIC[gq] || null));
+    if (!pattern) {
+      var p = String(input.pattern || input.exercise || '').toLowerCase();
+      Object.keys(PATTERNS).forEach(function (k) { if (!pattern && (p.indexOf(k) >= 0 || PATTERNS[k].toLowerCase().indexOf(p) >= 0)) pattern = k; });
+    }
+    if (!pattern) return { error: 'I could not match that exercise. Name the exercise, or give a pattern: ' + Object.keys(PATTERNS).join(', '), patterns: PATTERNS };
+    var list;
+    if (reason === 'too_hard' && ex) list = easier(ex, equipment);
+    else if (reason === 'too_easy' && ex) list = harder(ex, equipment);
+    else list = options(pattern, equipment, input.level || 'some');
+    if (ex) list = list.filter(function (x) { return x.id !== ex.id; });
+    var out = { matched: ex ? ex.name : null, pattern: PATTERNS[pattern], reason: reason,
+      options: list.slice(0, 4).map(function (x) { return { name: x.name, cue: x.cue, needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; }) };
+    if (reason === 'discomfort') {
+      var area = String(input.area || '').toLowerCase();
+      var pick1 = DISCOMFORT[area] && DISCOMFORT[area][pattern];
+      if (pick1 && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift({ name: BY_ID[pick1].name, cue: BY_ID[pick1].cue, needs: BY_ID[pick1].needs.map(function (n) { return EQUIPMENT[n]; }), why: 'Coach Kyle\'s pick for ' + area });
+      out.first = 'First ask what changed: how you slept, a different day of activity, or truly the new exercise. If it is the exercise, look at mobility first and build back up in the same pattern.';
+      out.safety = SAFETY;
+    }
+    if (!out.options.length) out.note = 'Nothing in the library fits that equipment for this pattern. Try a different equipment list.';
+    return out;
+  }
+
+  /* Decide the next session for one exercise from what was done. */
+  function next(input) {
+    input = input || {};
+    var range = Array.isArray(input.rep_range) && input.rep_range.length === 2 ? input.rep_range.map(Number) : (repRange(String(input.rep_range || '')) || [8, 12]);
+    var done = (input.reps_done || []).map(Number).filter(function (n) { return n >= 0; });
+    var tank = input.reps_left_in_tank == null ? null : +input.reps_left_in_tank;
+    var pain = input.pain || 'none';
+    var form = input.clean_form !== false;
+    var canAdd = input.can_add_weight !== false;
+    var ex = findExercise(input.exercise);
+    var res = { exercise: ex ? ex.name : (input.exercise || null), rep_range: range[0] + ' to ' + range[1] };
+    if (pain === 'sharp') return Object.assign(res, { decision: 'stop', next_time: 'Stop this exercise. Sharp or shooting pain means stop now. Use swap_exercise with reason discomfort and see a doctor or physical therapist if it does not settle.', safety: SAFETY });
+    if (!done.length) return Object.assign(res, { error: 'Give reps_done, the reps you got on each set, like [12, 11, 10].' });
+    var allTop = done.every(function (r) { return r >= range[1]; });
+    var anyLow = done.some(function (r) { return r < range[0]; });
+    var decision, text;
+    if (!form) { decision = 'hold'; text = 'Same weight and reps next time until every rep looks clean. Video your last set and compare.'; }
+    else if (allTop && (tank == null || tank >= 1)) {
+      decision = canAdd ? 'add_weight' : 'slow_it_down';
+      text = canAdd ? 'Make the smallest weight increase you can next time, and start back at the bottom of the rep range.'
+        : 'No heavier weight? Add a few reps first (up to about 25 if the last ones are hard), then lower in 3 to 4 seconds and lift with intent. Once that hits the top of the range, add a 2 second pause, then move to: ' + (ex && harder(ex, normEquip(input.equipment, input.place))[0] ? harder(ex, normEquip(input.equipment, input.place))[0].name : 'the harder version of this move') + '.';
+    } else if (allTop && tank === 0) { decision = 'hold'; text = 'You hit the top, but with nothing left. Repeat this weight once more and own it before adding.'; }
+    else if (anyLow) { decision = input.missed_last_time ? 'drop' : 'hold'; text = input.missed_last_time ? 'Second session short of the range: drop the weight about 10 percent or use the easier version, then build back.' : 'Keep the same weight next time and aim for one more rep on each set.'; }
+    else { decision = 'add_reps'; text = 'Same weight, aim for one more rep on each set next time.'; }
+    if (pain === 'dull') text += ' Dull discomfort: usually fine to continue. If it sits at 5 out of 10 or worse for 2 weeks, see a doctor or physical therapist.';
+    return Object.assign(res, { decision: decision, next_time: text, rule: 'Coach Kyle: "make the smallest weight increase possible. This keeps the joints happy and ensures they\'ve earned the right to increase."' });
+  }
+
+  function principles() {
+    return {
+      tool: NAME, coach: 'Kyle Krancher, Train & Able. USA Weightlifting Sports Performance Coach, OPEX CCP, former national-level Olympic weightlifter, nearly 15 years coaching.',
+      quotes: [
+        'The boring stuff works.',
+        'It used to be lift the most weights and now it\'s keep up with my kids and not die early.',
+        'Make the smallest weight increase possible. This keeps the joints happy and ensures they\'ve earned the right to increase.',
+        'Be persistent in your goals but flexible with your methods.',
+        'You start because you know you need to change, but you stay because you see it happening day in and day out.',
+        'It\'s simple, not easy.'
+      ],
+      rules: ['Full body, one move from each main pattern: squat, push, pull, hinge, lunge, core.', 'Supersets pair moves that do not compete: squat with pull, hinge with push, core with lunge.',
+        'Start at 2 to 3 days a week and build.', 'Same workouts for six weeks, then reassess.', 'First month: do less than you think.',
+        'Warm up 5 to 15 minutes, general to specific, low to high intensity.', 'The other 163 hours matter more: sleep, food, 7,000 steps, screens off 2 hours before bed.'],
+      page: PAGE, book: BOOK, safety: SAFETY
+    };
+  }
+
+  return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
+    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, build: build, fitToday: fitToday, swap: swap, next: next, adjust: adjust, principles: principles };
+})();
+
+
+export default SSB;
