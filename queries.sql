@@ -12,3 +12,6 @@ SELECT kind, COUNT(*) AS n, COUNT(DISTINCT plan_id) AS plans FROM events WHERE d
 SELECT ROUND(100.0 * COUNT(DISTINCT e.plan_id) / (SELECT COUNT(*) FROM plans WHERE day >= '2027-01-01'), 1) AS pct_plans_came_back
   FROM events e JOIN plans p ON p.id = e.plan_id WHERE p.day >= '2027-01-01' AND e.day > p.day;
 SELECT weeks_completed, COUNT(*) AS n FROM feedback WHERE day >= '2027-01-01' GROUP BY 1 ORDER BY 1;
+
+-- Web plans: week 1 only vs opened with an email (unlock), for the v2 decision.
+SELECT COUNT(*) AS web_plans, SUM(CASE WHEN EXISTS (SELECT 1 FROM events e WHERE e.plan_id = p.id AND e.kind = 'unlock') THEN 1 ELSE 0 END) AS unlocked FROM plans p WHERE p.client = 'web' AND p.day >= '2027-01-01';

@@ -62,7 +62,7 @@ export function makeStore(db) {
     },
     async logEvent(id, kind, client) {
       // Return visits only: plan id, day, what they came back for. Nothing about the person.
-      if (!['fit', 'next', 'calendar', 'return'].includes(kind)) return;
+      if (!['fit', 'next', 'calendar', 'return', 'unlock'].includes(kind)) return;
       await db.prepare('INSERT INTO events (plan_id, day, client, kind) VALUES (?1,?2,?3,?4)').bind(id, today(), client, kind).run();
     },
     async logFeedback(id, rating, weeks, client) {
@@ -113,7 +113,7 @@ export default {
         if (!/^p_[0-9a-f]{12}$/.test(a.plan_id || '')) return json({ ok: false }, 400, h);
         if (url.pathname === '/api/plan') { if (store) await store.logPlan(a.plan_id, a, 'web'); }
         else if (url.pathname === '/api/event') {
-          if (!['calendar', 'return'].includes(a.kind)) return json({ ok: false }, 400, h);
+          if (!['calendar', 'return', 'unlock'].includes(a.kind)) return json({ ok: false }, 400, h);
           if (store) await store.logEvent(a.plan_id, a.kind, 'web');
         }
         else {
