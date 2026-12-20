@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -275,7 +275,7 @@ var SSB = (function () {
     experienced: { max: 3, label: 'Training a year or more' }
   };
   var GOALS = {
-    health: 'Feel better and keep up with my kids',
+    health: 'Feel better and move well day to day',
     muscle: 'Build muscle',
     strength: 'Get stronger'
   };
@@ -284,7 +284,8 @@ var SSB = (function () {
   var TIME = {
     20: { warm: 4, rounds: 2, rest: 25, restText: '20 to 30 seconds', finisher: 0, cool: 1 },
     30: { warm: 5, rounds: 3, rest: 45, restText: '45 seconds', finisher: 0, cool: 1 },
-    45: { warm: 6, rounds: 3, rest: 60, restText: '60 seconds, up to 90 on the first pair', finisher: 5, cool: 2 }
+    45: { warm: 6, rounds: 3, rest: 60, restText: '60 seconds, up to 90 on the first pair', finisher: 5, cool: 2 },
+    60: { warm: 7, rounds: 4, rest: 75, restText: '60 to 90 seconds', finisher: 8, cool: 3 }
   };
 
   /* Day templates. Kyle: one move from each main pattern per workout, supersets of moves that do not compete:
@@ -302,6 +303,10 @@ var SSB = (function () {
     { tag: 'Upper B', pairs: [['hpush', 'vpull'], ['vpush', 'hpull'], ['core_flex', 'core_ext']] }
   ];
   var DAYNAMES = { 2: ['Monday', 'Thursday'], 3: ['Monday', 'Wednesday', 'Friday'], 4: ['Monday', 'Tuesday', 'Thursday', 'Friday'] };
+  /* Tester 12/20 trains 60 minutes, 5 to 6 days, not hard every day: 4 strength days plus easy days. */
+  var EASY_DAYS = { 5: ['Wednesday'], 6: ['Wednesday', 'Saturday'] };
+
+  var RIR_LINE = 'Reps in reserve (RIR), or reps in the tank: how many more good reps you could still do when you stop a set. RIR 2 means stop with about 2 good reps left.';
 
   /* Six-week block. Kyle: hold a method at least four weeks, ideally six, before judging it; first month do less than you think;
      smallest possible weight increases; retest a low-skill countable baseline. Reps-in-tank targets and the lighter week 6 are FILLED. */
@@ -319,7 +324,8 @@ var SSB = (function () {
   function normEquip(list, place) {
     var out = [];
     (list || []).forEach(function (e) { e = String(e).toLowerCase(); if (EQUIPMENT[e] && out.indexOf(e) < 0) out.push(e); });
-    if (place === 'gym') GYM.forEach(function (e) { if (out.indexOf(e) < 0) out.push(e); });
+    // Tester 12/20: not every gym has everything. A gym list is used as given; with no list we assume a full gym and say so.
+    if (place === 'gym' && !out.length) GYM.forEach(function (e) { out.push(e); });
     return out;
   }
 
@@ -329,11 +335,20 @@ var SSB = (function () {
      skip overhead work for shoulders. */
   var AVOID = {
     knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'split_squat', 'step_up', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing'],
-    back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'db_bent_row', 'renegade_row', 'burpee'],
+    back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'db_rdl', 'sl_rdl', 'back_ext', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'db_bent_row', 'renegade_row', 'burpee'],
     shoulders: ['bb_ohp', 'db_ohp', 'hk_db_press', 'band_ohp', 'pike_pu', 'wall_walk', 'bb_bench', 'feet_up_pu', 'chinup', 'neg_pullup', 'dead_hang', 'renegade_row', 'burpee'],
     hips: ['lateral_lunge', 'bss', 'carry_lunge', 'back_squat', 'pause_squat', 'kb_swing'],
     wrists: ['pushup', 'slow_pu', 'feet_up_pu', 'pike_pu', 'wall_walk', 'climbers', 'burpee', 'incline_pu', 'side_plank_rot', 'renegade_row'],
     neck: ['back_squat', 'situp', 'v_up', 'crunch', 'wall_walk', 'pike_pu', 'burpee']
+  };
+  /* Tester 12/20: low back pain got Romanian deadlifts. Say plainly what each area leaves out. */
+  var INJURY_NOTE = {
+    knees: 'Knees: no jumping, deep lunges or step-ups; squats go to a box or a comfortable depth.',
+    back: 'Low back: no deadlifts, Romanian deadlifts, swings, good mornings or back extensions. Your hip work comes from glute bridges and hip thrusts instead.',
+    shoulders: 'Shoulders: no overhead pressing or hanging; pushing is at a comfortable angle and rows do more of the work.',
+    hips: 'Hips: no wide or deep lunges; squats stay at a comfortable depth.',
+    wrists: 'Wrists or elbows: push-ups move to fists, an incline or dumbbells, and no planks on the hands.',
+    neck: 'Neck: no sit-ups, crunches or moves that load the neck; core work is done lying flat or standing.'
   };
   var PREFER = { knees: ['box_squat', 'split_squat_bottom', 'glute_bridge'], back: ['goblet_squat', 'glute_bridge', 'split_squat_bottom', 'dead_bug'], hips: ['cw_squat', 'step_up', 'glute_bridge'], shoulders: ['db_row', 'band_row', 'incline_pu'], wrists: ['db_floor_press', 'fist_incline_pu', 'dead_bug'], neck: ['dead_bug', 'goblet_squat'] };
   var LOW_IMPACT = ['burpee', 'jacks', 'jump_rope', 'climbers'];
@@ -460,8 +475,8 @@ var SSB = (function () {
 
   function build(input) {
     input = input || {};
-    var minutes = [20, 30, 45].indexOf(+input.minutes) >= 0 ? +input.minutes : 30;
-    var asked = [2, 3, 4].indexOf(+input.days) >= 0 ? +input.days : 3;
+    var minutes = [20, 30, 45, 60].indexOf(+input.minutes) >= 0 ? +input.minutes : 30;
+    var asked = [2, 3, 4, 5, 6].indexOf(+input.days) >= 0 ? +input.days : 3;
     // Training history sets the level when given (interview), otherwise the level answer (older clients).
     var AGE = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
     var level = AGE[input.training_age] || (LEVELS[input.level] ? input.level : 'new');
@@ -469,7 +484,8 @@ var SSB = (function () {
     // Missing answers are never filled in silently (Kyle review 12/18): say what was assumed, at the top.
     var assumed = [];
     if (!AGE[input.training_age] && !LEVELS[input.level]) assumed.push('you are new to training or coming back after 3 or more months off');
-    if (!GOALS[input.goal]) assumed.push('your goal is to feel better and keep up with daily life');
+    if (!GOALS[input.goal]) assumed.push('your goal is to feel better and move well day to day');
+    if (input.place === 'gym' && !(input.equipment || []).some(function (e) { return EQUIPMENT[String(e).toLowerCase()]; })) assumed.push('your gym has everything on the equipment list');
     var place = input.place === 'gym' ? 'gym' : 'home';
     var styles = (input.styles || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return STYLES[x]; });
     var circuit = styles.indexOf('circuits') >= 0;
@@ -495,8 +511,16 @@ var SSB = (function () {
       notes.push('You said a doctor has told you to limit exercise, you have a heart, lung, kidney or blood sugar condition, or you get chest pain, dizziness or sharp joint pain when active. Check with your doctor or a physical therapist before you start, and bring this plan with you. I set it to the gentlest level.');
     }
     if (input.injury_acute) notes.push('You said something hurts now or was injured recently. See a doctor or physical therapist before you train it. This plan works around the area you named, and nothing here should hurt: sharp or shooting pain means stop.');
-    if (injuries.length) notes.push('Built around your ' + injuries.join(', ') + ': moves that usually bother those areas are left out or swapped for joint-friendly versions. If a move still bothers you, use the swap rule or skip it that day.');
+    if (injuries.length) notes.push('Built around your ' + injuries.map(function (a) { return a === 'back' ? 'low back' : a; }).join(', ') + '. ' + injuries.map(function (a) { return INJURY_NOTE[a]; }).join(' ') + ' If a move still bothers you, swap it or skip it that day. This is general coaching, not medical advice: pain that keeps coming back is worth a visit to a doctor or physical therapist.');
     if (lowImpact && !injuries.length && !input.postpartum) notes.push('No jumping in this plan. Every move keeps a foot on the floor, which is easier on the joints and just as effective for strength.');
+    // 60 minutes and 5 to 6 days are for people who have trained consistently for a year or more; the short-session default stays.
+    if (minutes === 60 && level !== 'experienced') { minutes = 45; notes.push('60 minute workouts open up after a year of consistent training. Start at 45: it covers the same work with less rest.'); }
+    var easyDays = 0;
+    if (asked >= 5) {
+      if (level === 'experienced') { easyDays = asked - 4; asked = 4; }
+      else if (level === 'some') { notes.push('You asked for ' + asked + ' days. Lift 4 days at most until you have trained consistently for a year, and walk on the others.'); asked = 4; }
+      else asked = 4;
+    }
     var days = asked;
     // Kyle: start at 2 to 3 days and build; 0 to 5 days means the first missed week feels like failure.
     var now = +input.current_sessions;
@@ -505,7 +529,7 @@ var SSB = (function () {
       notes.push('You are not training right now, so start at 2 days for the first three weeks and add the 3rd day in week 4 if the first two feel steady. Committing to too much too soon is the biggest reason people quit.');
     } else if (asked === 4 && level === 'new') {
       days = 3;
-      notes.push('You asked for 4 days. Start at 3 and make the 4th day a 20 to 30 minute walk. Committing to too much too soon is the biggest reason people quit. Move to 4 days after six weeks.');
+      notes.push('You asked for ' + (+input.days >= 4 ? +input.days : 4) + ' days. Start at 3 and make the 4th day a 20 to 30 minute walk. Committing to too much too soon is the biggest reason people quit. Move to 4 days after six weeks.');
     }
     var life = [];
     if (input.sleep === 'under_6') life.push('You are sleeping under 6 hours. On short-sleep days keep 3 or more reps in the tank and drop a round; recovery comes from sleep, not the workout. Going to bed and waking at the same times helps most.');
@@ -516,10 +540,10 @@ var SSB = (function () {
     function timeFor(m) {
       var x = Object.assign({}, TIME[m]);
       if (styles.indexOf('cardio') >= 0 && !x.finisher) { x.finisher = m === 20 ? 2 : 3; x.warm = Math.max(3, x.warm - 1); }
-      if (circuit) { x.rest = { 20: 15, 30: 20, 45: 30 }[m]; x.restText = 'about ' + x.rest + ' seconds between moves'; }
+      if (circuit) { x.rest = { 20: 15, 30: 20, 45: 30, 60: 30 }[m]; x.restText = 'about ' + x.rest + ' seconds between moves'; }
       return x;
     }
-    var byDay = (input.minutes_by_day || []).map(Number).map(function (m) { return [20, 30, 45].indexOf(m) >= 0 ? m : null; });
+    var byDay = (input.minutes_by_day || []).map(Number).map(function (m) { return [20, 30, 45].indexOf(m) >= 0 || (m === 60 && level === 'experienced') ? m : null; });
     var t = timeFor(minutes);
     var templates = days === 4 ? SPLIT : FULL.slice(0, days);
     var used = {};
@@ -557,10 +581,13 @@ var SSB = (function () {
     });
     if (place === 'home' && equipment.indexOf('db') < 0 && equipment.indexOf('barbell') < 0) notes.push('No weights? A backpack with books, a gallon water jug or a full laundry detergent bottle works for squats, rows, carries and swings.');
     var offDays = days === 2 ? 'Walk on 2 or 3 of your off days.' : 'Walk on your off days.';
+    var easy = easyDays ? EASY_DAYS[4 + easyDays].map(function (d) { return { day: d, text: 'Easy day: 30 to 40 minutes of easy cardio you could hold a conversation through (bike, row, incline walk or jog), then 10 minutes of mobility. Not a hard day.' }; }) : [];
+    if (easyDays) offDays = 'Lift on the 4 strength days and keep ' + EASY_DAYS[4 + easyDays].join(' and ') + ' easy: ' + easy[0].text.replace('Easy day: ', '') + ' Rest on the other day' + (easyDays === 1 ? 's' : '') + '.';
     return {
       tool: NAME, version: VERSION,
-      assumed: assumed.length ? 'I assumed ' + assumed.join(' and ') + '. Tell me how long you have trained consistently and what matters most, and I will rebuild it to fit.' : null,
-      summary: { minutes: minutes, days_per_week: days, level: LEVELS[level].label, goal: GOALS[goal], place: place, styles: styles.map(function (x) { return STYLES[x]; }),
+      assumed: assumed.length ? 'I assumed ' + assumed.join(' and ') + '. Tell me ' + [(!AGE[input.training_age] && !LEVELS[input.level]) || !GOALS[input.goal] ? 'how long you have trained consistently and what matters most' : null,
+        input.place === 'gym' && assumed[assumed.length - 1].indexOf('gym') >= 0 ? 'which equipment your gym has (rack and barbell, dumbbells, cables or machines, bench, pull-up bar)' : null].filter(Boolean).join(', and ') + ', and I will rebuild it to fit.' : null,
+      summary: { minutes: minutes, days_per_week: days + easyDays, strength_days: days, level: LEVELS[level].label, goal: GOALS[goal], place: place, styles: styles.map(function (x) { return STYLES[x]; }),
         equipment: equipment.length ? equipment.map(function (e) { return EQUIPMENT[e]; }) : ['Just you and the floor'] },
       notes: notes,
       how_to_run_it: [
@@ -568,12 +595,15 @@ var SSB = (function () {
           : 'Do each pair as a superset: one set of the first move, rest, one set of the second move, rest, then repeat for the rounds listed.',
         (circuit ? 'Rest ' + t.restText + '.' : 'Rest ' + t.restText + ' after each move.') + ' Rest lets the next set look as good as the first.',
         'Lower every rep in about 3 seconds, then lift with intent. Control is what makes light weights and bodyweight work.',
+        RIR_LINE,
         'Run the same workouts for all six weeks. Coach Kyle: "the boring stuff works."',
         offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
       ],
       baseline_test: baselineTest({ level: level, trainingAge: input.training_age, age: input.age_range, equipment: equipment, injuries: injuries, lowImpact: lowImpact,
         gentle: screen || !!input.postpartum, weight: (w >= 70 && w <= 700) ? w : null, minutes: minutes }),
       sessions: sessions,
+      easy_days: easy,
+      rir: RIR_LINE,
       weeks: WEEKS.map(function (w) { var x = (input.stress === 'high' && w.week === 5) ? WEEKS[3] : w; return { week: w.week, focus: w.week === 5 && x !== w ? 'Build (stress is high, so no extra push)' : w.focus, effort: x.effort, rounds: Math.max(1, t.rounds + w.roundsDelta) }; }),
       lifestyle: life,
       progression: progressionRules(),
@@ -599,11 +629,12 @@ var SSB = (function () {
 
   /* The interview: one question at a time, then build. Used by the web tool and returned by the MCP interview tool. */
   var INTERVIEW = [
-    { id: 'minutes', q: 'How many minutes can you give each workout, warm-up included?', type: 'one', options: { 20: '20 minutes', 30: '30 minutes', 45: '45 minutes' } },
-    { id: 'days', q: 'How many days a week can you reliably train?', type: 'one', options: { 2: '2 days', 3: '3 days', 4: '4 days' }, why: 'Pick what you can keep on your worst week, not your best one.' },
-    { id: 'minutes_by_day', q: 'Different time on some days? Set each workout, or skip to keep them all the same.', type: 'perday', optional: true, options: { 20: '20 min', 30: '30 min', 45: '45 min' } },
+    { id: 'minutes', q: 'How many minutes can you give each workout, warm-up included?', type: 'one', options: { 20: '20 minutes', 30: '30 minutes', 45: '45 minutes', 60: '60 minutes (a year or more of training)' } },
+    { id: 'days', q: 'How many days a week can you reliably train?', type: 'one', options: { 2: '2 days', 3: '3 days', 4: '4 days', 5: '5 days (a year or more of training)', 6: '6 days (a year or more of training)' }, why: 'Pick what you can keep on your worst week, not your best one. 5 or 6 days means 4 strength days plus easy days.' },
+    { id: 'minutes_by_day', q: 'Different time on some days? Set each workout, or skip to keep them all the same.', type: 'perday', optional: true, options: { 20: '20 min', 30: '30 min', 45: '45 min', 60: '60 min' } },
     { id: 'place', q: 'Where will you train?', type: 'one', options: { home: 'At home', gym: 'At a gym' } },
-    { id: 'equipment', q: 'What do you have? Tick everything. Nothing is fine too.', type: 'many', options: EQUIPMENT, when: { place: 'home' } },
+    { id: 'equipment', q: 'What do you have at home? Tick everything. Nothing is fine too.', type: 'many', options: EQUIPMENT, when: { place: 'home' } },
+    { id: 'equipment', q: 'What does your gym have? Tick everything you can use.', type: 'many', options: EQUIPMENT, when: { place: 'gym' } },
     { id: 'history', q: 'Your training so far', type: 'group', fields: [
       { id: 'training_age', q: 'How long have you trained consistently?', type: 'one', options: { none: 'Not yet, or not for a while', under_3_months: 'Under 3 months', '3_to_12_months': '3 to 12 months', '1_to_3_years': '1 to 3 years', '3_plus_years': '3 years or more' } },
       { id: 'current_sessions', q: 'How many workouts a week are you doing right now?', type: 'one', options: { 0: 'None', 1: '1 or 2', 3: '3 or 4', 5: '5 or more' } }] },
@@ -635,7 +666,7 @@ var SSB = (function () {
     var idx = 0;
     plan.sessions.forEach(function (s, i) { var n = s.name.toLowerCase().replace(/^workout\s+/, ''); if (want && (n === want || s.day.toLowerCase() === want)) idx = i; });
     if (today >= 20) {
-      var m = today >= 45 ? 45 : today >= 30 ? 30 : 20;
+      var m = today >= 60 ? 60 : today >= 45 ? 45 : today >= 30 ? 30 : 20;
       var byDay = plan.sessions.map(function (s) { return s.minutes; }); byDay[idx] = m;
       var again = build(Object.assign({}, input, { minutes_by_day: byDay }));
       return { workout: again.sessions[idx], minutes_today: today, note: today === m ? 'Here is ' + again.sessions[idx].name + ' sized for ' + m + ' minutes.' : 'Sized for ' + m + ' minutes so it fits in your ' + today + '. Use any spare minutes for an easy walk.', safety: SAFETY };

@@ -2,7 +2,7 @@
 
 Built by Kyle Krancher, strength coach and founder of [Train & Able](https://www.trainandable.net).
 
-30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts, 2 to 4 days a week, at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
+30MC is a free MCP server that interviews you and writes a realistic strength plan for a busy week: **20, 30 or 45 minute workouts (60 once you have trained for a year), 2 to 4 days a week (5 or 6 with easy days), at home with whatever you have (or nothing) or at a gym.** Built for busy people, especially parents, from the coaching rules of strength coach Kyle Krancher ([Train & Able](https://www.trainandable.net)) and current ACSM resistance training guidance.
 
 No sign-in. No API key. Nothing personal stored. Most exercises link to a demo video, and each plan teaches the why in plain words.
 
@@ -49,7 +49,7 @@ Server URL (remote, no sign-in):
 https://workout-plan-generator.kyle-b04.workers.dev/mcp
 ```
 
-**Claude:** open Settings > Connectors, choose Add custom connector, name it 30-Minute Coach and paste the URL above. Then start a new chat and ask for a workout plan. On Team and Enterprise plans an Owner may need to add it first.
+**Claude:** open Settings > Connectors, choose Add custom connector, name it 30-Minute Coach and paste the URL above. Then start a new chat and type: **Use 30-Minute Coach to build me a workout plan.** Adding the connector on its own does nothing until you ask. On Team and Enterprise plans an Owner may need to add it first.
 
 **ChatGPT and other MCP apps:** add the same URL wherever the app takes a remote MCP server.
 
@@ -70,7 +70,7 @@ https://workout-plan-generator.kyle-b04.workers.dev/mcp
 ## Troubleshooting
 
 - **Claude doesn't use the tools:** check the connector is turned on for the chat (the tools menu in the message box), or name it: "Use 30-Minute Coach to build my plan."
-- **A tool returns "was not run. Fix these":** an answer was outside the allowed values (for example 25 minutes; the options are 20, 30 or 45). The message names the field; the AI fixes it and calls again.
+- **A tool returns "was not run. Fix these":** an answer was outside the allowed values (for example 25 minutes; the options are 20, 30, 45 or 60). The message names the field; the AI fixes it and calls again.
 - **"Too many requests":** the server limits bursts from one connection. Wait a minute and try again.
 - **Something else:** email kyle@trainandable.net with what you asked and what came back. Don't send health details.
 

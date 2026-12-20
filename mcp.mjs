@@ -8,7 +8,9 @@ const SERVER_INFO = { name: 'trainandable-30-minute-coach', title: SSB.NAME + ':
   icons: [{ src: ORIGIN + '/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] }, { src: ORIGIN + '/icon.svg', mimeType: 'image/svg+xml', sizes: ['any'] }] };
 const INSTRUCTIONS = [
   'Use this server when someone asks for a workout plan, workout routine, training program or short workouts (about 20 to 45 minutes), at home with any equipment or none, or at a gym. It writes 6-week full-body strength plans for 2 to 4 days a week and adjusts them.',
-  'Flow: call start_workout_interview, ask the person each question one at a time in plain language, then call build_workout_plan with their answers and show the plan. If they have not said how long they have trained consistently (training_age) or what matters most (goal), ask both before building. If you build without them, the plan assumes a beginner with a general health goal and says so at the top.',
+  'If the person has just added this connector, or says hello or asks what it does without a request, offer to build their workout plan and ask the first interview question.',
+  'Flow: call start_workout_interview, then ask the person each question one at a time in plain language. Show each question\'s choices as a short numbered list so they can answer with a number or a word; if your app can show tap-to-choose answer buttons, use them for the choices. Ask the core questions first (time per workout, days a week, home or gym, the equipment they have there, training history, goal, anything that hurts), then offer the optional ones in one line. Then call build_workout_plan with their answers and show the plan. If they have not said how long they have trained consistently (training_age) or what matters most (goal), ask both before building. If you build without them, the plan assumes a beginner with a general health goal and says so at the top. Never assume family details; use the goal choices as given or their own words.',
+  'When they mention pain or an injury, pass the area in injuries so the plan leaves out the moves that load it, and keep the safety line. Do not diagnose.',
   'Use swap_exercise when they lack equipment or something hurts (for pain, pass their plan answers too, so it lists the other moves in their plan that may bother the same area), fit_workout_to_time when today is shorter or longer than planned, next_session_progression after a workout, adjust_plan_for_life when they miss weeks, get sick or travel, and add_plan_to_calendar to schedule the workouts.',
   'After they try the plan, call rate_workout_plan with their rating so the rules improve. Always pass along the safety line. Do not invent medical advice.'
 ].join(' ');
@@ -28,16 +30,16 @@ export const TOOLS = [
   {
     name: 'build_workout_plan',
     title: 'Build a short workout plan',
-    description: 'Writes a complete 6-week strength training plan that fits a busy schedule: 20, 30 or 45 minute full-body workouts, 2 to 4 days a week, at home with any equipment (or none) or at a gym. Returns each workout (warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown), a week-by-week effort guide, a baseline test, progression rules, what to do when life gets in the way, the research behind it and a safety line. Rules come from strength coach Kyle Krancher (Train & Able) and ACSM guidance. If training history (training_age) or goal is missing, ask for them first; otherwise the plan states what it assumed. Use when someone asks for a workout plan, workout routine or training program, like "workout plan for busy moms", "30 minute workout routine at home", "beginner strength program with dumbbells", "workout plan generator".',
+    description: 'Writes a complete 6-week strength training plan that fits a busy schedule: 20, 30 or 45 minute full-body workouts (60 for people with a year or more of training), 2 to 4 days a week (or 4 strength days plus easy days for 5 or 6), at home with any equipment (or none) or at a gym. Returns each workout (warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown), a week-by-week effort guide, a baseline test, progression rules, what to do when life gets in the way, the research behind it and a safety line. Rules come from strength coach Kyle Krancher (Train & Able) and ACSM guidance. If training history (training_age) or goal is missing, ask for them first; otherwise the plan states what it assumed. Use when someone asks for a workout plan, workout routine or training program, like "workout plan for busy moms", "30 minute workout routine at home", "beginner strength program with dumbbells", "workout plan generator".',
     inputSchema: {
       type: 'object',
       properties: {
-        minutes: { type: 'integer', enum: [20, 30, 45], description: 'Minutes per workout, warm-up included. Default 30.' },
-        days: { type: 'integer', enum: [2, 3, 4], description: 'Workouts per week. Beginners asking for 4 are started at 3 plus a walk day.' },
-        place: { type: 'string', enum: ['home', 'gym'], description: 'gym assumes all equipment.' },
-        equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS }, description: 'Home equipment keys: ' + EQUIP_KEYS.map((k) => k + ' = ' + SSB.EQUIPMENT[k]).join('; ') + '. Empty means bodyweight only.' },
+        minutes: { type: 'integer', enum: [20, 30, 45, 60], description: 'Minutes per workout, warm-up included. Default 30. 60 is for people who have trained consistently for a year or more; anyone else gets 45 and a note.' },
+        days: { type: 'integer', enum: [2, 3, 4, 5, 6], description: 'Training days per week. 5 or 6 means 4 strength days plus 1 or 2 easy cardio and mobility days, for people with a year or more of training. Beginners asking for 4 or more start at 3 plus a walk day.' },
+        place: { type: 'string', enum: ['home', 'gym'], description: 'Where they train. At a gym, pass the equipment the gym has; with no list the plan assumes a full gym and says so.' },
+        equipment: { type: 'array', items: { type: 'string', enum: EQUIP_KEYS }, description: 'Equipment they can use at home or at their gym. Keys: ' + EQUIP_KEYS.map((k) => k + ' = ' + SSB.EQUIPMENT[k]).join('; ') + '. At home, empty means bodyweight only.' },
         level: { type: 'string', enum: ['new', 'some', 'experienced'], description: 'new = new or back after 3+ months off; some = training 3+ months; experienced = a year or more.' },
-        goal: { type: 'string', enum: ['health', 'muscle', 'strength'], description: 'health = feel better and keep up with my kids.' },
+        goal: { type: 'string', enum: ['health', 'muscle', 'strength'], description: 'health = feel better and move well day to day; muscle = build muscle; strength = get stronger.' },
         styles: { type: 'array', items: { type: 'string', enum: STYLE_KEYS }, description: 'Training styles they enjoy: ' + STYLE_KEYS.map((k) => k + ' = ' + SSB.STYLES[k]).join('; ') + '.' },
         training_age: { type: 'string', enum: ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years'], description: 'How long they have trained consistently. Sets the level when given.' },
         current_sessions: { type: 'integer', minimum: 0, maximum: 14, description: 'Workouts a week right now. 0 starts them at 2 days.' },
@@ -53,7 +55,7 @@ export const TOOLS = [
         health_flag: { type: 'boolean', description: 'True if a doctor told them to limit exercise, they have a heart, lung, kidney or blood sugar condition, or they get chest pain, dizziness or sharp joint pain when active. Never stored.' },
         age_range: { type: 'string', enum: ['under_45', '45_to_59', '60_plus'], description: 'Optional age range. Picks the check-in tests and how often to retest (60 plus gets no all-out test). Never stored.' },
         postpartum: { type: 'boolean', description: 'Had a baby in the last 12 months. Starts gentle, no jumping, clearance line. Never stored.' },
-        minutes_by_day: { type: 'array', maxItems: 4, items: { type: 'integer', enum: [20, 30, 45] }, description: 'Optional different length for each workout, in order, like [45, 20, 30].' }
+        minutes_by_day: { type: 'array', maxItems: 4, items: { type: 'integer', enum: [20, 30, 45, 60] }, description: 'Optional different length for each workout, in order, like [45, 20, 30].' }
       },
       additionalProperties: false
     },
@@ -189,6 +191,18 @@ function promptMessages() {
   return [{ role: 'user', content: { type: 'text', text: 'Interview me for a short workout plan. Ask these one at a time, offer the choices, and wait for my answer before the next:\n' + qs + '\nThen call build_workout_plan with my answers and show the plan clearly, workout by workout, with the safety line.' } }];
 }
 
+// Tester 12/20: the printable version should open with this plan filled in. The answers ride in the # part of the
+// address, which browsers never send to a server, so nothing new is stored or logged.
+const PRINT_KEYS = ['minutes', 'days', 'place', 'equipment', 'level', 'goal', 'styles', 'training_age', 'current_sessions', 'injuries', 'injury_acute', 'height_in', 'weight_lb', 'low_impact', 'sleep', 'stress', 'job', 'kids_under_5', 'health_flag', 'age_range', 'postpartum', 'minutes_by_day'];
+export function printableUrl(args, planId) {
+  const a = {};
+  for (const k of PRINT_KEYS) if (args && args[k] !== undefined && args[k] !== null) a[k] = args[k];
+  const bytes = new TextEncoder().encode(JSON.stringify({ a, id: planId || null }));
+  let bin = ''; for (const x of bytes) bin += String.fromCharCode(x);
+  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return ORIGIN + '/app#plan=' + b64;
+}
+
 // ---------- rendering ----------
 export function planMarkdown(p) {
   const L = [];
@@ -214,13 +228,14 @@ export function planMarkdown(p) {
     if (s.finisher) L.push('', 'Finisher: ' + s.finisher.text);
     L.push('', 'Cooldown: ' + s.cooldown + '.');
   });
-  L.push('', '## Week by week', ...p.weeks.map((w) => '- Week ' + w.week + ', ' + w.focus + ' (' + w.rounds + ' rounds): ' + w.effort));
+  if (p.easy_days && p.easy_days.length) L.push('', '## Easy days', ...p.easy_days.map((e) => '- ' + e.day + ': ' + e.text));
+  L.push('', '## Week by week', '_' + p.rir + '_', ...p.weeks.map((w) => '- Week ' + w.week + ', ' + w.focus + ' (' + w.rounds + ' rounds): ' + w.effort));
   L.push('', '## How to progress', ...p.progression.map((x) => '- ' + x));
   L.push('', '## When life happens', ...p.when_life_happens.map((x) => '- ' + x));
   L.push('', '## After week 6', p.after_week_6);
   if (p.learn) L.push('', '## Learn as you go', ...p.learn.map((x) => '- **' + x.topic + ':** ' + x.text + ' [Coach Kyle explains](' + x.video + ')'));
   L.push('', '## Why it works', ...p.research.map((x) => '- ' + x));
-  L.push('', 'Printable version, a workout log and email check-ins: ' + p.more, '', '_' + p.safety + '_', '', p.credit.line);
+  L.push('', (p.printable_url ? '[Open this plan ready to print](' + p.printable_url + '), with a workout log. ' : 'Printable version and a workout log: ' + p.more + '. ') + 'Week 1 shows right away; an email opens weeks 2 to 6 there.', '', '_' + p.safety + '_', '', p.credit.line);
   return L.join('\n');
 }
 
@@ -258,11 +273,12 @@ export async function callTool(name, args, store, client) {
   args = clean(args);
   switch (name) {
     case 'start_workout_interview':
-      return { questions: SSB.INTERVIEW, next: 'Ask each question one at a time, then call build_workout_plan with the answers.' };
+      return { questions: SSB.INTERVIEW, how_to_ask: 'Ask one question at a time. Show its choices as a numbered list, or as tap-to-choose buttons if your app has them, so the person can answer with a tap or a number. A question with "when" only applies to that answer (equipment is asked for home or gym). Core questions first; offer the optional ones in one line.', next: 'Then call build_workout_plan with the answers.' };
     case 'build_workout_plan': {
       const plan = SSB.build(args);
       plan.plan_id = newId();
       delete plan.coach; // no booking link in connector results (directory listings say so); the web page keeps it
+      plan.printable_url = printableUrl(args, plan.plan_id);
       plan.feedback = 'After a week or two, tell me if it felt too easy, just right or too hard and I will log it with rate_workout_plan (plan id ' + plan.plan_id + ').';
       if (store) await store.logPlan(plan.plan_id, args, client).catch(() => {});
       return plan;

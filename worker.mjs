@@ -41,15 +41,15 @@ function docsPage(origin) {
   return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(SSB.NAME) + ': setup and help</title><meta name="description" content="How to add the free 30-Minute Coach workout plan connector to Claude or ChatGPT, what each tool does, example prompts and troubleshooting."><link rel="canonical" href="' + origin + '/docs"><meta name="author" content="' + esc(SSB.AUTHOR) + '">' + ICON_TAGS +
     '<meta property="og:title" content="' + esc(SSB.NAME) + '"><meta property="og:image" content="' + origin + '/og.png"><meta name="twitter:card" content="summary_large_image">' +
     '<body style="font:17px/1.6 sans-serif;max-width:680px;margin:40px auto;padding:0 16px"><h1>' + esc(SSB.NAME) + '</h1><p>' + esc(SSB.SUBTITLE) + '. ' + esc(SSB.BYLINE) + '.</p>' +
-    '<p>A free MCP server that interviews you and writes a 6 week strength plan: 20, 30 or 45 minute workouts, 2 to 4 days a week, at home with any equipment or at a gym. No sign-in.</p>' +
+    '<p>A free MCP server that interviews you and writes a 6 week strength plan: 20, 30 or 45 minute workouts (60 once you have trained for a year), 2 to 4 days a week (5 or 6 with easy days), at home or at a gym with the equipment you have. No sign-in.</p>' +
     '<h2>Set it up</h2><p>Server URL: <code>' + origin + '/mcp</code></p><ul>' +
-    li(['<b>Claude:</b> open Settings &gt; Connectors, choose Add custom connector, name it 30-Minute Coach and paste the server URL. Start a new chat and ask for a workout plan. On Team and Enterprise plans an Owner may need to add it first.',
+    li(['<b>Claude:</b> open Settings &gt; Connectors, choose Add custom connector, name it 30-Minute Coach and paste the server URL. Then start a new chat and type: <b>Use 30-Minute Coach to build me a workout plan.</b> It asks a few quick questions with choices to pick from, then writes your plan. Adding the connector on its own does nothing until you ask. On Team and Enterprise plans an Owner may need to add it first.',
       '<b>ChatGPT and other MCP apps:</b> add the same URL wherever the app takes a remote MCP server.',
       '<b>No AI app?</b> <a href="' + SSB.PAGE + '">Use it on the web</a>.']) + '</ul>' +
     '<h2>Try these</h2><ol>' + li(['Build me a 30 minute workout plan for 3 days a week at home with just dumbbells.', 'I only have 15 minutes today. Shrink today\'s workout.', 'My knee hurts on lunges. Swap it for something else.', 'Put my workouts on my calendar at 6 AM starting Monday.', 'I missed two weeks. How do I get back on track?']) + '</ol>' +
     '<h2>Tools</h2><ul>' + li(DOC_TOOLS.map(([n, d]) => '<code>' + n + '</code>: ' + d)) + '</ul>' +
     '<h2>Troubleshooting</h2><ul>' + li(['<b>The AI doesn\'t use the tools:</b> check the connector is turned on for the chat, or name it: "Use 30-Minute Coach to build my plan."',
-      '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30 or 45). The message names the field, and the AI fixes it and calls again.',
+      '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30, 45 or 60). The message names the field, and the AI fixes it and calls again.',
       '<b>"Too many requests":</b> the server limits bursts from one connection. Wait a minute and try again.',
       '<b>Anything else:</b> email <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> with what you asked and what came back. Please leave out health details.']) + '</ul>' +
     '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, ratings and return visits) with a random plan id, to improve the rules, and deletes them after 24 months. No names, emails or IP addresses. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
@@ -93,7 +93,7 @@ export function makeStore(db) {
       // Injuries, body size, lifestyle and the health answer are never written.
       const cs = Number.isInteger(+a.current_sessions) && a.current_sessions !== undefined && a.current_sessions !== null ? Math.max(0, Math.min(14, +a.current_sessions)) : null;
       await db.prepare('INSERT INTO plans (id, day, client, version, minutes, days, place, level, training_age, current_sessions, goal, equipment, styles) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)')
-        .bind(id, today(), client, SSB.VERSION, pick(+a.minutes, [20, 30, 45]), pick(+a.days, [2, 3, 4]), pick(a.place, ['home', 'gym']),
+        .bind(id, today(), client, SSB.VERSION, pick(+a.minutes, [20, 30, 45, 60]), pick(+a.days, [2, 3, 4, 5, 6]), pick(a.place, ['home', 'gym']),
           pick(a.level, ['new', 'some', 'experienced']), pick(a.training_age, ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years']), cs,
           pick(a.goal, ['health', 'muscle', 'strength']), listOf(a.equipment, Object.keys(SSB.EQUIPMENT)), listOf(a.styles, Object.keys(SSB.STYLES))).run();
     },
