@@ -149,7 +149,7 @@ export const TOOLS = [
   {
     name: 'rate_workout_plan',
     title: 'Rate a workout plan',
-    description: 'Records anonymous feedback on a plan built by build_workout_plan so the rules improve over time: too easy, just right or too hard, and how many weeks they finished. Stores only the plan id, the rating and weeks; no names, contact details or health answers. Use after someone has tried the plan and tells you how it went.',
+    description: 'Records anonymous feedback on a plan built by build_workout_plan so the rules improve over time: too easy, just right or too hard, and how many weeks they finished. Stores only the plan id, the rating and weeks; no names, contact details or health answers. If they change their mind, call it again: only the latest rating for a plan counts. Use after someone has tried the plan and tells you how it went.',
     inputSchema: {
       type: 'object',
       properties: {
