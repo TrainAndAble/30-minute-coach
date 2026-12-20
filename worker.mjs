@@ -34,6 +34,7 @@ const DOC_TOOLS = [
   ['add_plan_to_calendar', 'Turns the plan into weekly calendar events with reminders, an .ics file and Google Calendar links. Flags US holidays.'],
   ['adjust_plan_for_life', 'Gives the rule for missed weeks, sickness, soreness, travel, short days, pain or a stall.'],
   ['get_training_principles', 'Returns the coaching principles and the research behind the plans.'],
+  ['coach_workout_live', 'Coach mode: walks you through one workout live. It calls each set, you say done, it gives the rest and calls the next, through the cooldown. Offered after your plan, only on a yes.'],
   ['rate_workout_plan', 'Logs an anonymous too easy, just right or too hard rating for a plan. The only tool that writes anything.']
 ];
 function docsPage(origin) {
@@ -46,7 +47,7 @@ function docsPage(origin) {
     li(['<b>Claude:</b> open Settings &gt; Connectors, choose Add custom connector, name it 30-Minute Coach and paste the server URL. Then start a new chat and type: <b>Use 30-Minute Coach to build me a workout plan.</b> It asks a few quick questions with choices to pick from, then writes your plan. Adding the connector on its own does nothing until you ask. On Team and Enterprise plans an Owner may need to add it first.',
       '<b>ChatGPT and other MCP apps:</b> add the same URL wherever the app takes a remote MCP server.',
       '<b>No AI app?</b> <a href="' + SSB.PAGE + '">Use it on the web</a>.']) + '</ul>' +
-    '<h2>Try these</h2><ol>' + li(['Build me a 30 minute workout plan for 3 days a week at home with just dumbbells.', 'I only have 15 minutes today. Shrink today\'s workout.', 'My knee hurts on lunges. Swap it for something else.', 'Put my workouts on my calendar at 6 AM starting Monday.', 'I missed two weeks. How do I get back on track?']) + '</ol>' +
+    '<h2>Try these</h2><ol>' + li(['Build me a 30 minute workout plan for 3 days a week at home with just dumbbells.', 'Coach me through today\'s workout.', 'I only have 15 minutes today. Shrink today\'s workout.', 'My knee hurts on lunges. Swap it for something else.', 'Put my workouts on my calendar at 6 AM starting Monday.', 'I missed two weeks. How do I get back on track?']) + '</ol>' +
     '<h2>Tools</h2><ul>' + li(DOC_TOOLS.map(([n, d]) => '<code>' + n + '</code>: ' + d)) + '</ul>' +
     '<h2>Troubleshooting</h2><ul>' + li(['<b>The AI doesn\'t use the tools:</b> check the connector is turned on for the chat, or name it: "Use 30-Minute Coach to build my plan."',
       '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30, 45 or 60). The message names the field, and the AI fixes it and calls again.',
@@ -99,7 +100,7 @@ export function makeStore(db) {
     },
     async logEvent(id, kind, client) {
       // Return visits only: plan id, day, what they came back for. Nothing about the person.
-      if (!['fit', 'next', 'calendar', 'return', 'unlock'].includes(kind)) return;
+      if (!['fit', 'next', 'calendar', 'coach', 'return', 'unlock'].includes(kind)) return;
       await db.prepare('INSERT INTO events (plan_id, day, client, kind) VALUES (?1,?2,?3,?4)').bind(id, today(), client, kind).run();
     },
     async logFeedback(id, rating, weeks, client) {

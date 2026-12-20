@@ -19,14 +19,15 @@ Ask your AI assistant for things like:
 
 | Tool | What it does |
 |---|---|
-| `start_workout_interview` | The quick interview: time (per workout if you like), days, home or gym, equipment, training history, goal, styles you enjoy, injuries, optional height and weight, optional lifestyle, two safety questions |
-| `build_workout_plan` | A full 6-week plan: warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown, week-by-week effort guide, baseline test, progression rules |
+| `start_workout_interview` | The quick interview: time (per workout if you like), days, home or gym, equipment, training history, goal, age range (and, at 60 plus, whether getting down to the floor is easy), styles you enjoy, injuries, optional height and weight, optional lifestyle, two safety questions |
+| `build_workout_plan` | Runs only once the core interview answers are in. A full 6-week plan: warm-up, supersets with sets, reps and rest, optional cardio finisher, cooldown, week-by-week effort guide, baseline test, progression rules |
 | `swap_exercise` | Same-pattern swaps for your equipment, easier or harder versions, joint-friendly picks for knees, back or hips |
 | `fit_workout_to_time` | Resizes today's workout to the minutes you have, 10 to 60, with the same moves |
 | `add_plan_to_calendar` | Puts each workout on your calendar weekly for 6 weeks at the time you pick, with a reminder and the workout in the event (.ics file and Google Calendar links; nothing saved) |
 | `next_session_progression` | What to do next time from the reps you got: smallest weight jump, more reps, slower lowering, hold, or back off |
 | `adjust_plan_for_life` | Missed weeks, back after time off, sore, sick, 10 minutes only, traveling, pain, stalls |
 | `get_training_principles` | The coach's principles and the research behind the plans |
+| `coach_workout_live` | Coach mode: walks you through one workout live. It calls each set, you say done, it gives the rest and calls the next, through the cooldown. Offered after the plan, only on a yes |
 | `rate_workout_plan` | Anonymous "too easy, just right, too hard" feedback that tunes the rules each month |
 
 Prompt: `workout_plan_interview` runs the interview for you.
