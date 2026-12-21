@@ -88,7 +88,7 @@ export const TOOLS = [
   {
     name: 'next_session_progression',
     title: 'Decide the next session',
-    description: 'Tells someone what to do next time on one exercise from what they just did: add the smallest weight jump, add reps, slow the lowering when no heavier weight is available, hold, or drop back. Uses double progression and reps in reserve. Use after a workout when they report their reps, like "I got 12, 12 and 11 on goblet squats".',
+    description: 'Tells someone what to do next time on one exercise from what they just did: add the smallest weight jump, add reps, slow the lowering when no heavier weight is available, hold, or drop back. Uses double progression and reps in reserve. For holds like planks, pass the seconds held as reps_done and the time range as rep_range, and it adds time or moves them to the harder version. Use after a workout when they report their reps, like "I got 12, 12 and 11 on goblet squats".',
     inputSchema: {
       type: 'object',
       properties: {

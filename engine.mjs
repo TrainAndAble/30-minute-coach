@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.6.0';
+  var VERSION = '1.6.1';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -715,8 +715,8 @@ var SSB = (function () {
   /* Coach mode (Kyle 12/20: offer it after the plan and explain it first; start only on a yes). One step at a time:
      the coach calls the move, the person says done, the coach gives the rest, then calls the next, through the cooldown. */
   var READY_Q = 'Before we start, one quick check: how did you sleep, and how do you feel today: good, okay or rough? Your answer is used only for today\'s workout and is not saved.';
-  var READY_RULE = 'Good or okay: the workout as planned. Rough (short sleep, run down, very sore): one fewer round of each pair and stop every set with 3 to 4 good reps left. Sick below the neck or any pain: skip today and rest.';
-  var READY = { good: 'You feel good today, so it is the workout as planned.', okay: 'Okay is fine: the workout as planned, and listen to your body.', rough: 'Rough day, so today is lighter: one fewer round of each pair. Showing up still counts.' };
+  var READY_RULE = 'Good: the workout as planned, plus one more rep on the last set of each move if form stays clean. Okay: the workout as planned. Rough (short sleep, run down, very sore): one fewer round of each pair and stop every set with 3 to 4 good reps left. Sick below the neck or any pain: skip today and rest.';
+  var READY = { good: 'You feel good today, so it is the workout as planned, and on the last set of each move you can chase one more rep if your form stays clean and you keep the reps in the tank the week calls for.', okay: 'Okay is fine: the workout as planned, and listen to your body.', rough: 'Rough day, so today is lighter: one fewer round of each pair. Showing up still counts.' };
   var COACH_OFFER = 'Want me to coach you through a workout live? First I ask how you feel today, then I call each exercise and set, you say "done", I tell you how long to rest, then call the next one, all the way through the cooldown.';
   function coachSteps(input) {
     input = input || {};
@@ -812,6 +812,7 @@ var SSB = (function () {
     return [
       'Hit the top of the rep range on every set with clean form? Next time, make the smallest weight increase you can. Coach Kyle: "This keeps the joints happy and ensures they\'ve earned the right to increase."',
       'No heavier weight at home? Add reps first, up to about 25 if the last few are hard. Then lower in 3 to 4 seconds (no slower) and lift with intent. Then add a 2 second pause. Then move to the harder version. Coach Kyle: "the tempo is more important than the load!"',
+      'Holds like planks progress by time: add about 5 seconds a week, and once every set reaches the top of the time range, move to the harder version.',
       'Fell short of the bottom of the range? Keep the same weight next time. Short two sessions in a row on the same move? Drop the weight about 10 percent or use the easier version.',
       'Write down your weights and reps every session so the next session has something to beat.'
     ];
@@ -1031,6 +1032,16 @@ var SSB = (function () {
     var res = { exercise: ex ? ex.name : (input.exercise || null), rep_range: range[0] + ' to ' + range[1] };
     if (pain === 'sharp') return Object.assign(res, { decision: 'stop', next_time: 'Stop this exercise. Sharp or shooting pain means stop now. Use swap_exercise with reason discomfort and see a doctor or physical therapist if it does not settle.', safety: SAFETY });
     if (!done.length) return Object.assign(res, { error: 'Give reps_done, the reps you got on each set, like [12, 11, 10].' });
+    // 12/21 (from Kyle's Miles & Maxes core rule): holds progress by time, then to the harder version. reps_done is seconds here.
+    if (ex && HOLDS[ex.id]) {
+      var hTop = done.every(function (r) { return r >= range[1]; }), hLow = done.some(function (r) { return r < range[0]; });
+      var nextHold = harder(ex, normEquip(input.equipment, input.place))[0];
+      var ht = !form ? 'Same time next session until every second looks clean: ribs down, hips level, steady breathing.'
+        : hTop ? (nextHold ? 'You held the top of the range. Next time move to ' + nextHold.name + ' and start back at the bottom of the time range.' : 'You held the top of the range. Add 5 to 10 seconds next time, up to 60 seconds. Past 60, make it harder instead of longer, like slow shoulder taps in a plank.')
+        : hLow ? 'Keep the same hold and aim for 5 more seconds on each set.' : 'Add about 5 seconds to each hold next time.';
+      return Object.assign(res, { rep_range: range[0] + ' to ' + range[1] + ' seconds', credit: CREDIT, decision: !form ? 'hold' : hTop ? 'harder_version' : 'add_time', next_time: ht + (pain === 'dull' ? ' Dull discomfort: usually fine to continue. If it sits at 5 out of 10 or worse for 2 weeks, see a doctor or physical therapist.' : ''),
+        rule: 'Holds progress by time: about 5 seconds a week, then the harder version.' });
+    }
     var allTop = done.every(function (r) { return r >= range[1]; });
     var anyLow = done.some(function (r) { return r < range[0]; });
     var decision, text;
