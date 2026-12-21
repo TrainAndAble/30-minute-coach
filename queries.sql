@@ -17,3 +17,15 @@ SELECT weeks_completed, COUNT(*) AS n FROM feedback WHERE rowid IN (SELECT MAX(r
 
 -- Web plans: week 1 only vs opened with an email (unlock), for the v2 decision.
 SELECT COUNT(*) AS web_plans, SUM(CASE WHEN EXISTS (SELECT 1 FROM events e WHERE e.plan_id = p.id AND e.kind = 'unlock') THEN 1 ELSE 0 END) AS unlocked FROM plans p WHERE p.client = 'web' AND p.day >= '2027-01-01';
+
+-- 12/21 step counts (steps table): where people stop and what they use. n = question number, session number, test week or day count.
+SELECT kind, client, COUNT(*) AS n, COUNT(DISTINCT plan_id) AS plans FROM steps WHERE day >= '2027-01-01' GROUP BY 1, 2 ORDER BY n DESC;
+-- Interview drop-off: the furthest question each web visit reached, for visits that never made a plan.
+SELECT last_q, COUNT(*) AS visits FROM (SELECT plan_id, MAX(n) AS last_q FROM steps WHERE kind = 'q' AND day >= '2027-01-01' GROUP BY plan_id) q WHERE plan_id NOT IN (SELECT id FROM plans) GROUP BY 1 ORDER BY 1;
+-- Retention: the furthest session number logged per plan (web log), and how many finished.
+SELECT best, COUNT(*) AS plans FROM (SELECT plan_id, MAX(n) AS best FROM steps WHERE kind = 'log' AND day >= '2027-01-01' GROUP BY plan_id) GROUP BY 1 ORDER BY 1;
+SELECT COUNT(DISTINCT plan_id) AS finished FROM steps WHERE kind = 'finish' AND day >= '2027-01-01';
+-- Came back on day N after making the plan (web).
+SELECT CASE WHEN n <= 7 THEN '1 week' WHEN n <= 14 THEN '2 weeks' WHEN n <= 28 THEN '3 to 4 weeks' WHEN n <= 42 THEN '5 to 6 weeks' ELSE 'later' END AS came_back, COUNT(DISTINCT plan_id) AS plans FROM steps WHERE kind = 'back' AND day >= '2027-01-01' GROUP BY 1;
+-- Opt-in shared logs (only from people who tapped Share my log). Never sell these or paste them into an AI tool that trains on chats.
+SELECT COUNT(*) AS shared_logs, ROUND(AVG(json_array_length(entries)), 1) AS avg_entries FROM shared_logs WHERE day >= '2027-01-01';

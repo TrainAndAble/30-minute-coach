@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -592,7 +592,8 @@ var SSB = (function () {
         // OPEX-style aerobic base work, FILLED: easy, conversational, steady.
         finisher = { minutes: t.finisher, text: t.finisher + ' minutes of ' + c.name.toLowerCase() + ' at a pace where you could still sing along to your music. Skipping it a lot? Do it first, or as a walk later in the day.' };
       }
-      var s = { day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm, op.noFloor), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
+      // 12/21 (Miles & Maxes idea): workouts go in order; the weekday is only a suggestion.
+      var s = { day: DAYNAMES[days][i], order: i + 1, suggested_day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm, op.noFloor), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
         format: circuit ? 'circuit' : 'supersets',
         cooldown: styles.indexOf('mobility') >= 0 ? 'Mobility: 1 minute each pec stretch, pigeon pose each side, saddle stretch and a slow toe touch (about 5 minutes; do it after the session or that evening)'
           : (sm >= 45 ? '1 minute easy cardio, 30 seconds each pec stretch and pigeon pose, then 1 minute of box breathing lying on your back (in 5 seconds, hold 5, out 5, hold 5)' : '1 minute: walk it off, then 4 slow box breaths (in 5 seconds, hold 5, out 5, hold 5)') };
@@ -624,6 +625,7 @@ var SSB = (function () {
         'Lower every rep in about 3 seconds, then lift with intent. Control is what makes light weights and bodyweight work.',
         RIR_LINE,
         'Run the same workouts for all six weeks. Coach Kyle: "the boring stuff works."',
+        'Do the workouts in order (' + sessions.map(function (x) { return x.name.replace('Workout ', ''); }).join(', then ') + ', then start over) on the days that work for you. The days listed are only a suggestion: if you miss one, do the next workout in line next time instead of skipping it.',
         offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
       ],
       baseline_test: baselineTest({ noFloor: op.noFloor, level: level, trainingAge: input.training_age, age: input.age_range, equipment: equipment, injuries: injuries, lowImpact: lowImpact,
@@ -712,7 +714,10 @@ var SSB = (function () {
 
   /* Coach mode (Kyle 12/20: offer it after the plan and explain it first; start only on a yes). One step at a time:
      the coach calls the move, the person says done, the coach gives the rest, then calls the next, through the cooldown. */
-  var COACH_OFFER = 'Want me to coach you through a workout live? I call each exercise and set, you say "done", I tell you how long to rest, then call the next one, all the way through the cooldown.';
+  var READY_Q = 'Before we start, one quick check: how did you sleep, and how do you feel today: good, okay or rough? Your answer is used only for today\'s workout and is not saved.';
+  var READY_RULE = 'Good or okay: the workout as planned. Rough (short sleep, run down, very sore): one fewer round of each pair and stop every set with 3 to 4 good reps left. Sick below the neck or any pain: skip today and rest.';
+  var READY = { good: 'You feel good today, so it is the workout as planned.', okay: 'Okay is fine: the workout as planned, and listen to your body.', rough: 'Rough day, so today is lighter: one fewer round of each pair. Showing up still counts.' };
+  var COACH_OFFER = 'Want me to coach you through a workout live? First I ask how you feel today, then I call each exercise and set, you say "done", I tell you how long to rest, then call the next one, all the way through the cooldown.';
   function coachSteps(input) {
     input = input || {};
     var plan = build(input);
@@ -722,8 +727,12 @@ var SSB = (function () {
     var s = plan.sessions[idx];
     var wk = Math.max(1, Math.min(6, Math.round(+input.week || 1)));
     var W = plan.weeks[wk - 1], delta = WEEKS[wk - 1].roundsDelta;
+    // 12/21 readiness check (one question, nothing saved): a rough day drops a round from each pair and keeps more reps in the tank.
+    var feel = READY[input.feel_today] ? input.feel_today : null, rough = feel === 'rough';
+    if (rough) delta -= 1;
     var rest = s._t ? s._t.rest : 60, circuit = s.format === 'circuit';
-    var steps = [{ kind: 'start', say: s.name + ', week ' + wk + ' (' + W.focus.toLowerCase() + '). About ' + s.estimated_minutes + ' minutes. Effort: ' + W.effort + ' ' + RIR_LINE + ' Say "ready" to start the warm-up.' }];
+    var steps = feel ? [] : [{ kind: 'check', say: READY_Q }];
+    steps.push({ kind: 'start', say: s.name + ', week ' + wk + ' (' + W.focus.toLowerCase() + '). About ' + (rough ? Math.max(10, s.estimated_minutes - 5) : s.estimated_minutes) + ' minutes. ' + (feel ? READY[feel] + ' ' : '') + 'Effort: ' + (rough ? 'stop every set with 3 to 4 good reps left today.' : W.effort) + ' ' + RIR_LINE + ' Say "ready" to start the warm-up.' });
     steps.push({ kind: 'warmup', say: 'Warm-up: ' + s.warmup.join('; ') + '. Say "done" when you finish.' });
     s.pairs.forEach(function (pr) {
       var rounds = Math.max(1, pr.rounds + delta);
@@ -739,8 +748,8 @@ var SSB = (function () {
     });
     if (s.finisher) steps.push({ kind: 'finisher', say: 'Finisher: ' + s.finisher.text + ' Say "done" when you finish.' });
     steps.push({ kind: 'cooldown', say: 'Cooldown: ' + s.cooldown + '. Nice work. Want to log how it went?' });
-    return { workout: s.name, day: s.day, week: wk, minutes: s.estimated_minutes, steps: steps, safety: SAFETY,
-      how_to_coach: 'Give one step at a time and wait for their reply before the next. After a set, give the rest from "after". You cannot run a clock, so tell them how long to rest and let them say when the rest is up (or start a timer if your app has one). If something hurts, stop the step and offer a swap. When they finish, offer to log it with next_session_progression.' };
+    return { workout: s.name, day: s.day, week: wk, minutes: s.estimated_minutes, feel_today: feel, readiness: { question: READY_Q, rule: READY_RULE }, steps: steps, safety: SAFETY,
+      how_to_coach: (feel ? '' : 'Start with the check step: ask how they feel today, then call coach_workout_live again with feel_today (good, okay or rough) and coach from those steps. ') + 'Give one step at a time and wait for their reply before the next. After a set, give the rest from "after". You cannot run a clock, so tell them how long to rest and let them say when the rest is up (or start a timer if your app has one). If something hurts, stop the step and offer a swap. When they finish, offer to log it with next_session_progression.' };
   }
 
   /* Day one and check-in tests by training age (Kyle 12/18: map approved; 20-rep max goblet squat at 3 years+, a good score

@@ -12,7 +12,9 @@ const INSTRUCTIONS = [
   'Flow: call start_workout_interview, then ask the person each question one at a time in plain language. Show each question\'s choices as a short numbered list so they can answer with a number or a word; if your app can show tap-to-choose answer buttons, use them for the choices. Ask the core questions first (time per workout, days a week, home or gym, the equipment they have there, training history, goal, anything that hurts), then offer the optional ones in one line. Then call build_workout_plan with their answers and show the plan. build_workout_plan will not run until it has the core answers: minutes, days, place, training_age, goal, age_range and injuries. You may fill in answers you can reasonably infer from what you already know about the person (your memory of them or this chat), but list those guesses in one short message and let them confirm or correct them before you build. Always ask about pain or injuries directly, and pass injuries as an empty list only after they say nothing bothers them. Never assume family details; use the goal choices as given or their own words.',
   'When they mention pain or an injury, pass the area in injuries so the plan leaves out the moves that load it, and keep the safety line. Do not diagnose.',
   'Use swap_exercise when they lack equipment or something hurts (for pain, pass their plan answers too, so it lists the other moves in their plan that may bother the same area), fit_workout_to_time when today is shorter or longer than planned, next_session_progression after a workout, adjust_plan_for_life when they miss weeks, get sick or travel, and add_plan_to_calendar to schedule the workouts.',
-  'After you show a plan, offer coach mode in one or two lines (the plan\'s coach_mode text says what it does) and ask if they want it. Only on a yes, call coach_workout_live and walk them through that workout one step at a time.',
+  'After you show a plan, offer coach mode in one or two lines (the plan\'s coach_mode text says what it does) and ask if they want it. Only on a yes, ask the one readiness question (how they slept and feel today: good, okay or rough), then call coach_workout_live with feel_today and walk them through that workout one step at a time. Their answer is for today only; do not store it.',
+  'The workouts go in order (A, then B, then C); the weekdays in the plan are only suggestions, so after a missed day they do the next workout in line.',
+  'If they paste a log from the 30MC web tool (it starts with "My 30MC training log"), read each exercise\'s latest weight and reps against its rep range, call next_session_progression for each one, and give them one short line per exercise for next time.',
   'After they try the plan, call rate_workout_plan with their rating so the rules improve. Always pass along the safety line. Do not invent medical advice.'
 ].join(' ');
 
@@ -126,7 +128,7 @@ export const TOOLS = [
     description: 'Gives the rule for getting back on track: missed one week, missed 2 to 3 weeks, back after a month or more off, sore, sick (above or below the neck), only 10 to 15 minutes today, traveling, pain, or a stall. Use when someone says they fell off, got sick, are traveling or are short on time.',
     inputSchema: {
       type: 'object',
-      properties: { situation: { type: 'string', enum: SSB.LIFE_KEYS } },
+      properties: { situation: { type: 'string', enum: SSB.LIFE_KEYS }, plan_id: { type: 'string' } },
       required: ['situation'],
       additionalProperties: false
     },
@@ -142,7 +144,7 @@ export const TOOLS = [
   {
     name: 'coach_workout_live',
     title: 'Coach me through a workout live',
-    description: 'Coach mode: returns one workout from their plan as ordered steps (start, warm-up, every set of every exercise with its reps, cue and rest, finisher, cooldown) for you to walk through live, one step at a time: call the move, they say done, give the rest, call the next. Offer it after building a plan and use it only after they say yes. Pass the same plan answers used for build_workout_plan plus the workout (A, B, C, Lower A, a weekday) and the week (1 to 6).',
+    description: 'Coach mode: returns one workout from their plan as ordered steps (a one-question readiness check unless feel_today is given, start, warm-up, every set of every exercise with its reps, cue and rest, finisher, cooldown) for you to walk through live, one step at a time: call the move, they say done, give the rest, call the next. Offer it after building a plan and use it only after they say yes. Pass the same plan answers used for build_workout_plan plus the workout (A, B, C, Lower A, a weekday) and the week (1 to 6).',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: ro('Coach me through a workout live')
   },
@@ -174,7 +176,7 @@ export const TOOLS = [
     plan_id: planId
   });
   const sw = TOOLS.find((x) => x.name === 'swap_exercise');
-  sw.inputSchema.properties = Object.assign({}, build.inputSchema.properties, sw.inputSchema.properties);
+  sw.inputSchema.properties = Object.assign({}, build.inputSchema.properties, sw.inputSchema.properties, { plan_id: planId });
   const cal = TOOLS.find((x) => x.name === 'add_plan_to_calendar');
   cal.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
     start_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First week to start, YYYY-MM-DD. Default tomorrow.' },
@@ -186,6 +188,7 @@ export const TOOLS = [
   coach.inputSchema.properties = Object.assign({}, build.inputSchema.properties, {
     workout: { type: 'string', maxLength: 20, description: 'Which workout: A, B, C, Lower A, Upper B, or a weekday like Wednesday. Default the first.' },
     week: { type: 'integer', minimum: 1, maximum: 6, description: 'Which week of the plan they are in. Sets the rounds and effort. Default 1.' },
+    feel_today: { type: 'string', enum: ['good', 'okay', 'rough'], description: 'Their answer to the readiness question (how they slept and feel today). Rough means one fewer round of each pair and more reps left in the tank. Leave it out and the first step asks the question. Used for today only, never stored.' },
     plan_id: planId
   });
   const nx = TOOLS.find((x) => x.name === 'next_session_progression');
@@ -235,7 +238,7 @@ export function planMarkdown(p) {
   L.push('- Retest: ' + b.retest);
   b.about.forEach((x) => L.push('- ' + x));
   p.sessions.forEach((s) => {
-    L.push('', '## ' + s.day + ': ' + s.name + ' (about ' + s.estimated_minutes + ' minutes)');
+    L.push('', '## ' + s.name + ' (suggested ' + s.day + ', about ' + s.estimated_minutes + ' minutes)');
     L.push('Warm-up: ' + s.warmup.join('; ') + '.');
     s.pairs.forEach((pr) => {
       L.push('', '**' + pr.label + '. ' + pr.rounds + ' rounds, rest ' + s.rest + '**');
@@ -252,7 +255,7 @@ export function planMarkdown(p) {
   if (p.learn) L.push('', '## Learn as you go', ...p.learn.map((x) => '- **' + x.topic + ':** ' + x.text + ' [Coach Kyle explains](' + x.video + ')'));
   L.push('', '## Why it works', ...p.research.map((x) => '- ' + x));
   if (p.coach_mode) L.push('', '**Coach mode:** ' + p.coach_mode);
-  L.push('', (p.printable_url ? '[Open this plan ready to print](' + p.printable_url + '), with a workout log. ' : 'Printable version and a workout log: ' + p.more + '. ') + 'Week 1 shows right away; an email opens weeks 2 to 6 there.', '', '_' + p.safety + '_', '', p.credit.line);
+  L.push('', (p.printable_url ? '[Open this plan ready to print](' + p.printable_url + '), with a workout log that can copy itself back here. ' : 'Printable version and a workout log: ' + p.more + '. ') + 'Week 1 shows right away; an email opens weeks 2 to 6 there.', '', '_' + p.safety + '_', '', p.credit.line);
   return L.join('\n');
 }
 
@@ -300,7 +303,7 @@ export async function callTool(name, args, store, client) {
       if (store) await store.logPlan(plan.plan_id, args, client).catch(() => {});
       return plan;
     }
-    case 'swap_exercise': return SSB.swap(args);
+    case 'swap_exercise': { await logEvent(store, args.plan_id, 'swap', client); return SSB.swap(args); }
     case 'fit_workout_to_time': { await logEvent(store, args.plan_id, 'fit', client); return SSB.fitToday(args); }
     case 'next_session_progression': { await logEvent(store, args.plan_id, 'next', client); return SSB.next(args); }
     case 'add_plan_to_calendar': {
@@ -309,7 +312,7 @@ export async function callTool(name, args, store, client) {
       return SSB.calendar(plan, args);
     }
     case 'coach_workout_live': { await logEvent(store, args.plan_id, 'coach', client); return SSB.coachSteps(args); }
-    case 'adjust_plan_for_life': return SSB.adjust(args.situation);
+    case 'adjust_plan_for_life': { await logEvent(store, args.plan_id, 'adjust', client); return SSB.adjust(args.situation); }
     case 'get_training_principles': return Object.assign(SSB.principles(), { research: SSB.RESEARCH });
     case 'rate_workout_plan': {
       if (!/^p_[0-9a-f]{12}$/.test(String(args.plan_id || ''))) return { error: 'plan_id should look like p_ followed by 12 letters and numbers, from build_workout_plan.' };
