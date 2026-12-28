@@ -8,7 +8,7 @@
 var SSB = (function () {
   'use strict';
 
-  var VERSION = '1.6.1';
+  var VERSION = '1.7.0';
   var NAME = '30-Minute Coach (30MC) by Train & Able'; // Kyle's pick 12/18 ("Trying to attach my name to it"); subtitle and page address carry the search terms
   var SUBTITLE = 'Free short workout plan generator';
   var AUTHOR = 'Kyle Krancher';
@@ -65,6 +65,7 @@ var SSB = (function () {
     ['leg_press', 'Leg press', 'squat', ['cable'], 1, 'Lower until your low back wants to round, then press.', 'F'],
     ['back_squat', 'Barbell back squat', 'squat', ['barbell'], 3, 'Earn your right to go heavy: smallest jumps you can.', 'K'],
     ['front_squat', 'Barbell front squat', 'squat', ['barbell'], 3, 'Elbows high, brace, stand tall.', 'K'],
+    ['goblet_box_squat', 'Goblet squat to a chair', 'squat', ['db'], 1, 'Hold the weight at your chest, sit back until you touch the chair, then stand. Never lower than the chair, and only as low as feels easy.', 'F'],
     ['sit_to_stand', 'Sit to stand from a chair', 'squat', [], 1, 'Sit down slowly, stand up tall. Use your hands on your thighs if you need them, and less help as it gets easier.', 'F'],
     // hinge
     ['glute_bridge', 'Glute bridge', 'hinge', [], 1, 'Drive through your heels, squeeze at the top for a second.', 'K'],
@@ -164,7 +165,7 @@ var SSB = (function () {
      (neither easier nor harder than each other). easier() and harder() use this, not the 1 to 3 level, so two level-2 moves
      are never called easier or harder than each other by accident. */
   var ORDER = {
-    squat: [['sit_to_stand'], ['box_squat'], ['air_squat'], ['cw_squat'], ['goblet_squat', 'leg_press'], ['pause_squat'], ['db_front_squat'], ['back_squat', 'front_squat']],
+    squat: [['sit_to_stand'], ['box_squat', 'goblet_box_squat'], ['air_squat'], ['cw_squat'], ['goblet_squat', 'leg_press'], ['pause_squat'], ['db_front_squat'], ['back_squat', 'front_squat']],
     hinge: [['wall_hinge', 'glute_bridge'], ['band_gm', 'back_ext'], ['db_rdl'], ['sl_bridge'], ['hip_thrust'], ['sl_rdl'], ['kb_swing', 'bb_rdl'], ['bb_deadlift']],
     hpush: [['incline_pu', 'fist_incline_pu'], ['band_press', 'machine_press'], ['db_floor_press'], ['pushup'], ['slow_pu', 'db_bench'], ['feet_up_pu', 'bb_bench']],
     vpush: [['band_ohp'], ['hk_db_press'], ['db_ohp'], ['pike_pu'], ['bb_ohp'], ['wall_walk']],
@@ -329,6 +330,24 @@ var SSB = (function () {
 
   function has(equipment, needs) { for (var i = 0; i < needs.length; i++) if (equipment.indexOf(needs[i]) < 0) return false; return true; }
 
+  var AGE_LEVEL = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
+  var PACE = { slower: 'Slower: weeks 1 and 2 are one round lighter, then full rounds from week 3 if it felt fine', standard: 'Standard: the plan as written', faster: 'Faster: more effort from week 1 (for people who have trained before, with nothing sore)' };
+  var WEEK1_CAREFUL = 'Stop each set with 3 to 4 good reps still in the tank. Do less than you think. On the last set of each move, notice how many more clean reps you could have done: that number is your reps in the tank.';
+  function weekPlan(o) {
+    return WEEKS.map(function (w) {
+      var x = ((o.stress === 'high' || o.gentle) && w.week === 5) ? WEEKS[3] : w;
+      var focus = w.week === 5 && x !== w ? (o.gentle ? 'Build (steady, no extra push)' : 'Build (stress is high, so no extra push)') : w.focus;
+      var effort = x.effort, delta = w.roundsDelta;
+      if (w.week === 1 && (o.careful || o.pace === 'slower')) effort = WEEK1_CAREFUL;
+      if (o.pace === 'slower' && w.week <= 2) { delta -= 1; focus += ' (lighter start: one round less)'; }
+      if (o.pace === 'slower' && w.week === 3) effort += o.acute ? ' Go back to full rounds this week only if the sore area felt fine during the workouts and the day after. If not, stay at the lighter rounds.' : ' Full rounds start this week if weeks 1 and 2 felt steady.';
+      if (o.pace === 'faster' && w.week === 1) effort = 'Stop each set with about 3 good reps in the tank. Once this week, take your last set of push-ups (any version) to the last clean rep, so you learn what "2 left" feels like.';
+      if (o.pace === 'faster' && w.week === 2) effort = 'Stop with about 2 reps in the tank. Add weight or reps where the rule says.';
+      var out = { week: w.week, focus: focus, effort: effort, rounds: Math.max(o.pace === 'slower' && w.week <= 2 ? Math.min(2, o.rounds) : 1, o.rounds + delta) };
+      Object.defineProperty(out, '_delta', { value: out.rounds - o.rounds, enumerable: false });
+      return out;
+    });
+  }
   function normEquip(list, place) {
     var out = [];
     (list || []).forEach(function (e) { e = String(e).toLowerCase(); if (EQUIPMENT[e] && out.indexOf(e) < 0) out.push(e); });
@@ -342,19 +361,35 @@ var SSB = (function () {
      bad knees: no stepping). Exclusions are conservative FILLED defaults: move the load to the hands, skip jumping,
      skip overhead work for shoulders. */
   var AVOID = {
-    knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'split_squat', 'step_up', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing'],
+    knees: ['burpee', 'jacks', 'jump_rope', 'climbers', 'bss', 'carry_lunge', 'lateral_lunge', 'db_rev_lunge', 'ip_rev_lunge', 'split_squat', 'supported_split_squat', 'step_up', 'pause_squat', 'back_squat', 'front_squat', 'kb_swing',
+      'air_squat', 'goblet_squat', 'cw_squat', 'db_front_squat', 'leg_press'],
     back: ['back_squat', 'front_squat', 'bb_deadlift', 'bb_rdl', 'db_rdl', 'sl_rdl', 'back_ext', 'kb_swing', 'situp', 'v_up', 'superman', 'band_gm', 'bb_ohp', 'db_ohp', 'db_bent_row', 'renegade_row', 'burpee'],
     shoulders: ['bb_ohp', 'db_ohp', 'hk_db_press', 'band_ohp', 'pike_pu', 'wall_walk', 'bb_bench', 'feet_up_pu', 'chinup', 'neg_pullup', 'dead_hang', 'renegade_row', 'burpee'],
     hips: ['lateral_lunge', 'bss', 'carry_lunge', 'back_squat', 'pause_squat', 'kb_swing'],
     wrists: ['pushup', 'slow_pu', 'feet_up_pu', 'pike_pu', 'wall_walk', 'climbers', 'burpee', 'incline_pu', 'side_plank_rot', 'renegade_row'],
     neck: ['back_squat', 'situp', 'v_up', 'crunch', 'wall_walk', 'pike_pu', 'burpee']
   };
+  /* Round 3 (12/28): "hurts now or injured in the last 6 weeks" changes the plan, not only the notes. FILLED,
+     conservative: the gentlest version of each move that trains the area, or the move leaves the plan. */
+  var ACUTE = {
+    knees: ['goblet_box_squat', 'split_squat_bottom', 'sl_rdl', 'sl_bridge'],
+    back: ['goblet_squat', 'cw_squat', 'db_front_squat', 'leg_press', 'hip_thrust', 'farmer_carry', 'suitcase_carry', 'backpack_carry', 'db_rev_lunge', 'split_squat', 'ip_rev_lunge', 'step_up', 'lateral_lunge', 'pause_squat', 'air_squat', 'knee_tuck', 'crunch'],
+    shoulders: ['pushup', 'slow_pu', 'db_bench', 'machine_press', 'inverted_row', 'trx_row', 'band_pulldown', 'lat_pulldown', 'floor_pulldown', 'wall_slide', 'plank', 'side_plank', 'farmer_carry'],
+    hips: ['split_squat_bottom', 'ip_rev_lunge', 'step_up', 'split_squat', 'supported_split_squat', 'db_rev_lunge', 'goblet_squat', 'cw_squat', 'air_squat', 'db_front_squat', 'leg_press', 'sl_rdl', 'sl_bridge', 'hip_thrust', 'standing_knee_raise', 'knee_tuck'],
+    wrists: ['db_floor_press', 'db_bench', 'machine_press', 'band_press', 'chinup', 'dead_hang', 'neg_pullup', 'db_twist', 'farmer_carry', 'suitcase_carry', 'wall_plank', 'wall_side_plank', 'fist_incline_pu'],
+    neck: ['farmer_carry', 'suitcase_carry', 'backpack_carry', 'db_bent_row', 'inverted_row', 'goblet_squat', 'dead_hang', 'chinup', 'neg_pullup']
+  };
+  /* Moves that exist for sore knees, hips or a low back; other plans stay as they were. */
+  var JOINT_ONLY = ['goblet_box_squat'];
+  /* Cues that promise depth are changed for areas whose note says "comfortable depth". */
+  var DEPTH_CUE = { goblet_squat: 'Hold the weight at your chest and sit only as deep as feels comfortable on your hips.', cw_squat: 'Hold a light weight out in front for balance and sit only as deep as feels comfortable.',
+    air_squat: 'Feet flat, chest tall, sit only as deep as feels comfortable.', db_front_squat: 'Slow down and up, only as deep as feels comfortable.' };
   /* Tester 12/20: low back pain got Romanian deadlifts. Say plainly what each area leaves out. */
   var INJURY_NOTE = {
-    knees: 'Knees: no jumping, deep lunges or step-ups; squats go to a box or a comfortable depth.',
+    knees: 'Knees: no jumping, lunges from standing or step-ups, and every squat goes down to a chair or box. Stop and get it checked soon if a knee locks, gives way, swells or clicks painfully (painless clicking is normal).',
     back: 'Low back: no deadlifts, Romanian deadlifts, swings, good mornings or back extensions. Your hip work comes from glute bridges and hip thrusts instead.',
     shoulders: 'Shoulders: no overhead pressing or hanging; pushing is at a comfortable angle and rows do more of the work.',
-    hips: 'Hips: no wide or deep lunges; squats stay at a comfortable depth.',
+    hips: 'Hips: no wide or deep lunges, and squats stay at a comfortable depth.',
     wrists: 'Wrists or elbows: push-ups move to fists, an incline or dumbbells, and no planks on the hands.',
     neck: 'Neck: no sit-ups, crunches or moves that load the neck; core work is done lying flat or standing.'
   };
@@ -370,7 +405,7 @@ var SSB = (function () {
     var older = input.age_range === '60_plus';
     return { older: older, noFloor: older && input.floor_ok !== true, gentle: older && level !== 'experienced' };
   }
-  var PREFER = { knees: ['box_squat', 'split_squat_bottom', 'glute_bridge'], back: ['goblet_squat', 'glute_bridge', 'split_squat_bottom', 'dead_bug'], hips: ['cw_squat', 'step_up', 'glute_bridge'], shoulders: ['db_row', 'band_row', 'incline_pu'], wrists: ['db_floor_press', 'fist_incline_pu', 'dead_bug'], neck: ['dead_bug', 'goblet_squat'] };
+  var PREFER = { knees: ['goblet_box_squat', 'box_squat', 'sit_to_stand', 'split_squat_bottom', 'glute_bridge', 'wall_hinge'], back: ['goblet_squat', 'glute_bridge', 'split_squat_bottom', 'dead_bug'], hips: ['cw_squat', 'step_up', 'glute_bridge'], shoulders: ['db_row', 'band_row', 'incline_pu'], wrists: ['db_floor_press', 'fist_incline_pu', 'dead_bug'], neck: ['dead_bug', 'goblet_squat'] };
   var LOW_IMPACT = ['burpee', 'jacks', 'jump_rope', 'climbers'];
   var FALLBACK = { vpush: 'hpush', vpull: 'hpull', hpush: 'vpush', hpull: 'vpull', lunge: 'hinge', core_ext: 'core_ae', core_flex: 'core_ae', carry: 'core_ar' };
   var CTX = { avoid: {}, prefer: {} }; // set per build
@@ -442,10 +477,17 @@ var SSB = (function () {
     return Math.min(90, Math.round(hi * 2.2 * each));
   }
 
-  function warmup(minutes, standing) {
+  function warmup(minutes, standing, hurt, lowImpact) {
     // Kyle's standard warm-up, general to specific, low to high intensity. Standing version for the no-floor path.
-    var w = standing ? ['2 minutes of easy marching in place or a slow walk', 'Arm circles and arm swings', '5 slow wall push-ups, then 10 hip hinges to a wall', 'Knee-to-chest pulls holding a counter', '5 slow sit to stands from a chair']
-      : ['2 minutes of easy cardio of your choice (march, jacks, bike)', 'Arm circles and arm swings', '5 slow push-ups, then 10 inchworms', 'Knee-to-chest and heel-to-butt pulls', '5 pausing squats, then 10 air squats'];
+    // 12/28: the warm-up follows the plan's injury rules too (a sore knee got pausing squats here).
+    hurt = hurt || [];
+    var h = function (a) { return hurt.indexOf(a) >= 0; };
+    var cardio = standing ? '2 minutes of easy marching in place or a slow walk' : (lowImpact ? '2 minutes of easy cardio with no jumping (march, brisk walk or bike)' : '2 minutes of easy cardio of your choice (march, jacks, bike)');
+    var arms = h('shoulders') ? 'Small, easy arm circles, only in a range that feels good' : 'Arm circles and arm swings';
+    var push = (standing || h('wrists') || h('back') || h('shoulders')) ? (h('wrists') || h('shoulders') ? '10 hip hinges to a wall' : '5 slow wall push-ups, then 10 hip hinges to a wall') : '5 slow push-ups, then 10 inchworms';
+    var legs = standing || h('knees') ? 'Knee-to-chest pulls holding a counter' : 'Knee-to-chest and heel-to-butt pulls';
+    var squat = (standing || h('knees') || h('hips') || h('back')) ? '5 slow sit to stands from a chair' : '5 pausing squats, then 10 air squats';
+    var w = [cardio, arms, push, legs, squat];
     if (minutes >= 45) w.push('Then 1 or 2 light warm-up sets of your first exercise');
     return w;
   }
@@ -501,7 +543,8 @@ var SSB = (function () {
     // Training history sets the level when given (interview), otherwise the level answer (older clients).
     var AGE = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
     var level = AGE[input.training_age] || (LEVELS[input.level] ? input.level : 'new');
-    var goal = GOALS[input.goal] ? input.goal : 'health';
+    var goals = (Array.isArray(input.goal) ? input.goal : [input.goal]).concat(input.other_goals || []).map(function (g) { return String(g || '').toLowerCase(); }).filter(function (g, i, a) { return GOALS[g] && a.indexOf(g) === i; });
+    var goal = goals[0] || 'health';
     // Missing answers are never filled in silently (Kyle review 12/18): say what was assumed, at the top.
     var assumed = [];
     if (!AGE[input.training_age] && !LEVELS[input.level]) assumed.push('you are new to training or coming back after 3 or more months off');
@@ -512,16 +555,31 @@ var SSB = (function () {
     var circuit = styles.indexOf('circuits') >= 0;
     var equipment = normEquip(input.equipment, place);
     var notes = [];
+    if (goals.length > 1) notes.push('You picked more than one goal, so this plan leads with ' + GOALS[goal].toLowerCase() + '. It is still a full strength plan, so ' + goals.slice(1).map(function (g) { return GOALS[g].toLowerCase(); }).join(' and ') + ' comes along with it. Tell me if you would rather lead with ' + GOALS[goals[1]].toLowerCase() + '.');
     // Injury scope, body size and lifestyle: used here to shape the plan, never stored by any caller.
     var injuries = (input.injuries || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return AVOID[x]; });
     CTX = { avoid: {}, prefer: {} };
     injuries.forEach(function (a) { AVOID[a].forEach(function (id) { CTX.avoid[id] = 1; }); PREFER[a].forEach(function (id) { CTX.prefer[id] = 1; }); });
+    var acute = !!input.injury_acute && injuries.length > 0;
+    if (acute) injuries.forEach(function (a) { ACUTE[a].forEach(function (id) { CTX.avoid[id] = 1; delete CTX.prefer[id]; }); });
+    var joint = injuries.some(function (a) { return a === 'knees' || a === 'hips' || a === 'back'; });
+    if (!joint) JOINT_ONLY.forEach(function (id) { CTX.avoid[id] = 1; });
     var op = olderPath(input, level);
-    if (!op.older) OLDER_ONLY.forEach(function (id) { CTX.avoid[id] = 1; }); // the standing path is for 60 and up; other plans stay as they were
+    if (!op.older) OLDER_ONLY.forEach(function (id) { if (!(id === 'sit_to_stand' && joint)) CTX.avoid[id] = 1; }); // the standing path is for 60 and up; other plans stay as they were
     if (op.noFloor) FLOOR.forEach(function (id) { CTX.avoid[id] = 1; });
-    if (op.gentle) { OLDER_NEW_AVOID.forEach(function (id) { CTX.avoid[id] = 1; }); OLDER_PREFER.forEach(function (id) { CTX.prefer[id] = 1; }); }
+    if (op.gentle) { OLDER_NEW_AVOID.forEach(function (id) { CTX.avoid[id] = 1; }); OLDER_PREFER.forEach(function (id) { if (!CTX.avoid[id]) CTX.prefer[id] = 1; }); }
+    // A listed area always wins over a preference (12/28: a 60+ plan with sore knees got split squats from the older list).
+    Object.keys(CTX.avoid).forEach(function (id) { delete CTX.prefer[id]; });
+    // No "last clean rep" set when something hurts, at 60 and up, with a health flag, postpartum, or a slower start.
+    var careful = op.older || acute || !!input.health_flag || !!input.known_condition || !!input.postpartum || pace === 'slower' || injuries.indexOf('shoulders') >= 0 || injuries.indexOf('wrists') >= 0;
     var bmi = null, h = +input.height_in, w = +input.weight_lb;
     if (h >= 48 && h <= 96 && w >= 70 && w <= 700) bmi = 703 * w / (h * h);
+    // Round 3 (12/28): start pace. Slower makes weeks 1 and 2 one round lighter; faster asks for more effort in weeks 1 and 2.
+    // Pain now, 60 and up, a health flag, postpartum and new trainees never get the faster start.
+    var pace = ['slower', 'standard', 'faster'].indexOf(input.pace) >= 0 ? input.pace : 'standard';
+    var fastBlock = injuries.length ? 'you are working around ' + (injuries.length > 1 ? 'some areas' : 'an area') : op.older ? 'you are 60 or older' : (input.health_flag || input.known_condition) ? 'you answered yes to a safety question' : input.postpartum ? 'you had a baby in the last year' : level === 'new' ? 'you are new to training or coming back' : '';
+    if (pace === 'faster' && fastBlock) { notes.push('You asked for a faster start. I kept the standard start because ' + fastBlock + ': the first two weeks are where the moves get learned, and the plan still gets harder every week after that.'); pace = 'standard'; }
+    if (acute) pace = 'slower';
     var lowImpact = input.low_impact === false ? false : (!!input.low_impact || (bmi !== null && bmi >= 35) || injuries.indexOf('knees') >= 0 || !!input.postpartum);
     if (lowImpact) LOW_IMPACT.forEach(function (id) { CTX.avoid[id] = 1; });
     // Postpartum (ACOG 2020): no jumping, no crunch-style flexion early on, gentle core first. FILLED exclusions.
@@ -535,10 +593,11 @@ var SSB = (function () {
       level = 'new';
       notes.push('You said a doctor has told you to limit exercise, you have a heart, lung, kidney or blood sugar condition, or you get chest pain, dizziness or sharp joint pain when active. Check with your doctor or a physical therapist before you start, and bring this plan with you. I set it to the gentlest level.');
     }
-    if (input.injury_acute) notes.push('You said something hurts now or was injured recently. See a doctor or physical therapist before you train it. This plan works around the area you named, and nothing here should hurt: sharp or shooting pain means stop.');
+    if (acute) notes.push('You said it hurts now or was injured recently, so this plan is the gentlest version: the moves that load that area are out, weeks 1 and 2 are one round lighter, and there is no all-out test. See a doctor or physical therapist before you train it, and bring this plan. Nothing here should hurt: sharp or shooting pain means stop. Go back to full rounds in week 3 only if it felt fine during the workouts and the day after.');
+    else if (input.injury_acute) notes.push('You said something hurts now or was injured recently. See a doctor or physical therapist before you train it. Nothing here should hurt: sharp or shooting pain means stop.');
     if (injuries.length) notes.push('Built around your ' + injuries.map(function (a) { return a === 'back' ? 'low back' : a; }).join(', ') + '. ' + injuries.map(function (a) { return INJURY_NOTE[a]; }).join(' ') + ' If a move still bothers you, swap it or skip it that day. This is general coaching, not medical advice: pain that keeps coming back is worth a visit to a doctor or physical therapist.');
     if (op.noFloor) notes.push('Everything here is done standing, seated or with your hands on a wall or counter: no getting down to the floor. If getting down and up is easy for you, say so and I will add floor moves back.');
-    if (op.gentle) notes.push('Built for 60 and up: lunges are supported with a hand on a chair or counter, nothing jumps, and the hardest week keeps 2 reps in the tank. This is general coaching, not medical advice: check with your doctor before you start, especially with a heart, joint or balance concern.');
+    if (op.gentle) notes.push('Built for 60 and up: ' + (injuries.indexOf('knees') >= 0 || injuries.indexOf('hips') >= 0 ? 'squats go to a chair' : 'lunges are supported with a hand on a chair or counter') + ', nothing jumps, and the hardest week keeps 2 reps in the tank. This is general coaching, not medical advice: check with your doctor before you start, especially with a heart, joint or balance concern.');
     if (lowImpact && !injuries.length && !input.postpartum) notes.push('No jumping in this plan. Every move keeps a foot on the floor, which is easier on the joints and just as effective for strength.');
     // 60 minutes and 5 to 6 days are for people who have trained consistently for a year or more; the short-session default stays.
     if (minutes === 60 && level !== 'experienced') { minutes = 45; notes.push('60 minute workouts open up after a year of consistent training. Start at 45: it covers the same work with less rest.'); }
@@ -582,7 +641,9 @@ var SSB = (function () {
           if (!ex) return null;
           var r = reps(ex, goal, level, pi);
           var e = easier(ex, equipment, CTX.avoid)[0], h = harder(ex, equipment, CTX.avoid)[0];
-          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: ex.cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
+          var cue = ex.cue;
+          if (DEPTH_CUE[ex.id] && (injuries.indexOf('hips') >= 0 || injuries.indexOf('back') >= 0 || op.gentle)) cue = DEPTH_CUE[ex.id];
+          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
         }).filter(Boolean);
         return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
       });
@@ -593,7 +654,7 @@ var SSB = (function () {
         finisher = { minutes: t.finisher, text: t.finisher + ' minutes of ' + c.name.toLowerCase() + ' at a pace where you could still sing along to your music. Skipping it a lot? Do it first, or as a walk later in the day.' };
       }
       // 12/21 (Miles & Maxes idea): workouts go in order; the weekday is only a suggestion.
-      var s = { day: DAYNAMES[days][i], order: i + 1, suggested_day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm, op.noFloor), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
+      var s = { day: DAYNAMES[days][i], order: i + 1, suggested_day: DAYNAMES[days][i], name: 'Workout ' + tpl.tag, minutes: sm, warmup: warmup(sm, op.noFloor, injuries, lowImpact), rounds: t.rounds, rest: t.restText, pairs: pairs, finisher: finisher,
         format: circuit ? 'circuit' : 'supersets',
         cooldown: styles.indexOf('mobility') >= 0 ? 'Mobility: 1 minute each pec stretch, pigeon pose each side, saddle stretch and a slow toe touch (about 5 minutes; do it after the session or that evening)'
           : (sm >= 45 ? '1 minute easy cardio, 30 seconds each pec stretch and pigeon pose, then 1 minute of box breathing lying on your back (in 5 seconds, hold 5, out 5, hold 5)' : '1 minute: walk it off, then 4 slow box breaths (in 5 seconds, hold 5, out 5, hold 5)') };
@@ -629,12 +690,13 @@ var SSB = (function () {
         offDays + ' Aim for 7,000 steps a day. After 2 or 3 hard days in a row, take an easy day: low and slow, you can still sing along to your music.'
       ],
       baseline_test: baselineTest({ noFloor: op.noFloor, level: level, trainingAge: input.training_age, age: input.age_range, equipment: equipment, injuries: injuries, lowImpact: lowImpact,
-        gentle: screen || !!input.postpartum, weight: (w >= 70 && w <= 700) ? w : null, minutes: minutes }),
+        gentle: screen || !!input.postpartum, acute: acute, weight: (w >= 70 && w <= 700) ? w : null, minutes: minutes }),
       sessions: sessions,
       easy_days: easy,
       coach_mode: COACH_OFFER,
       rir: RIR_LINE,
-      weeks: WEEKS.map(function (w) { var x = ((input.stress === 'high' || op.gentle) && w.week === 5) ? WEEKS[3] : w; return { week: w.week, focus: w.week === 5 && x !== w ? (op.gentle ? 'Build (steady, no extra push)' : 'Build (stress is high, so no extra push)') : w.focus, effort: x.effort, rounds: Math.max(1, t.rounds + w.roundsDelta) }; }),
+      weeks: weekPlan({ stress: input.stress, gentle: op.gentle, careful: careful, pace: pace, acute: acute, rounds: t.rounds }),
+      pace: { chosen: pace, options: PACE },
       lifestyle: life,
       progression: progressionRules(),
       learn: LEARN,
@@ -671,7 +733,8 @@ var SSB = (function () {
     { id: 'age', q: 'Your age range', type: 'group', why: 'Used to pick safer moves, your check-in tests and how often to retest. Never saved.', fields: [
       { id: 'age_range', q: 'Age range', type: 'one', options: { under_45: 'Under 45', '45_to_59': '45 to 59', '60_plus': '60 or older' } }] },
     { id: 'floor_ok', q: 'Can you get down to the floor and back up easily?', type: 'one', options: { true: 'Yes, easily', false: 'Not easily' }, when: { age_range: '60_plus' }, why: 'If not, every move is standing, seated or against a wall.' },
-    { id: 'goal', q: 'What matters most right now?', type: 'one', options: GOALS },
+    { id: 'goal', q: 'What matters most right now? Pick one.', type: 'one', options: GOALS, why: 'The plan leads with one goal. It is a full strength plan, so the others come along with it.' },
+    { id: 'pace', q: 'How fast do you want to start?', type: 'one', optional: true, options: { slower: 'Slower: easier first two weeks', standard: 'Standard', faster: 'Faster: harder from week 1' }, why: 'Faster is only for people who have trained before with nothing sore and under 60. Pain now always starts slower.' },
     { id: 'styles', q: 'What kind of training do you enjoy? Pick any.', type: 'many', options: STYLES, why: 'You do more of what you like.' },
     { id: 'injury', q: 'Anything that bothers you?', type: 'group', why: 'I swap moves to work around it. None of this is saved.', fields: [
       { id: 'injuries', q: 'Areas that get cranky or that you are working around (pick any)', type: 'many', options: { knees: 'Knees', back: 'Low back', shoulders: 'Shoulders', hips: 'Hips', wrists: 'Wrists or elbows', neck: 'Neck' } },
@@ -705,7 +768,7 @@ var SSB = (function () {
     var base = plan.sessions[idx];
     var rounds = today >= 15 ? 3 : 2;
     return {
-      workout: { day: base.day, name: base.name + ' (quick version)', minutes: today, warmup: ['2 minutes: easy march, arm circles, 10 air squats'], rest: '20 to 30 seconds', pairs: [Object.assign({}, base.pairs[0], { rounds: rounds })].concat(today >= 15 ? [Object.assign({}, base.pairs[1], { rounds: 2 })] : []), cooldown: '30 seconds of easy breathing' },
+      workout: { day: base.day, name: base.name + ' (quick version)', minutes: today, warmup: ['2 minutes: ' + base.warmup[0].replace(/^2 minutes of /, '') + ', then ' + base.warmup[4].charAt(0).toLowerCase() + base.warmup[4].slice(1)], rest: '20 to 30 seconds', pairs: [Object.assign({}, base.pairs[0], { rounds: rounds })].concat(today >= 15 ? [Object.assign({}, base.pairs[1], { rounds: 2 })] : []), cooldown: '30 seconds of easy breathing' },
       minutes_today: today,
       note: 'Short on time: warm up 2 minutes, then pair A' + (today >= 15 ? ' and pair B' : '') + '. Something beats nothing, and the habit is the win. Count it as done in your log.',
       safety: SAFETY
@@ -726,7 +789,7 @@ var SSB = (function () {
     plan.sessions.forEach(function (s, i) { var n = s.name.toLowerCase().replace(/^workout\s+/, ''); if (want && (n === want || s.day.toLowerCase() === want)) idx = i; });
     var s = plan.sessions[idx];
     var wk = Math.max(1, Math.min(6, Math.round(+input.week || 1)));
-    var W = plan.weeks[wk - 1], delta = WEEKS[wk - 1].roundsDelta;
+    var W = plan.weeks[wk - 1], delta = W._delta != null ? W._delta : WEEKS[wk - 1].roundsDelta;
     // 12/21 readiness check (one question, nothing saved): a rough day drops a round from each pair and keeps more reps in the tank.
     var feel = READY[input.feel_today] ? input.feel_today : null, rough = feel === 'rough';
     if (rough) delta -= 1;
@@ -766,6 +829,7 @@ var SSB = (function () {
     var hasDb = o.equipment.indexOf('db') >= 0, lowerOk = !hurt('knees') && !hurt('back') && !hurt('hips'), upperOk = !hurt('wrists') && !hurt('shoulders');
     var count = o.lowImpact ? 'As many step-out jacks (step side to side, arms overhead, no jumping) as you can in 3 minutes, or treadmill walking distance in 3 minutes. Write the number down.'
       : 'As many jumping jacks as you can in 3 minutes (or rope skips, or treadmill distance in 3 minutes). Write the number down.';
+    if (hurt('shoulders')) count = count.replace('arms overhead', 'arms only as high as feels easy').replace('jumping jacks', 'jumping jacks with your arms low');
     var front = 'Front plank on your forearms: hold with clean form, up to 60 seconds. Write down your time.';
     var side = 'Side plank on your forearm: hold each side with clean form, up to 90 seconds a side.';
     var rev = 'Reverse plank: hold with clean form, up to 60 seconds.';
@@ -803,6 +867,20 @@ var SSB = (function () {
       t.retest = t.test === count ? 'Retest everything at the end of week 6.'
         : 'Retest the count and the planks at the end of week 6. Retest the ' + (/push/i.test(t.score_hint) ? 'push-ups' : 'goblet squat') + ' about every ' + gap + ' weeks; strength moves slower once you have trained a while, so a longer gap shows real change.';
       if (o.age === '45_to_59') t.retest += ' From your mid 40s, holding your numbers steady is a win too.';
+    }
+    // 12/28: with pain now there is no test that loads the sore area, and no all-out set at all.
+    if (o.acute) {
+      var lowerHurt = hurt('knees') || hurt('hips') || hurt('back'), upperHurt = hurt('wrists') || hurt('shoulders') || hurt('neck');
+      var plankOk = !hurt('wrists') && !hurt('shoulders');
+      var hold = o.noFloor ? 'Wall plank with your hands on a wall or counter: hold with clean form, up to 60 seconds.' : 'Front plank on your forearms: hold with clean form, up to 60 seconds. Write down your time.';
+      var walk = 'Walk for 3 minutes at a steady, comfortable pace, on a treadmill or a route you can measure, and write down the distance. Nothing should hurt.';
+      t.test = lowerHurt ? (plankOk ? hold : walk) : (o.age === '60_plus' ? t.test : walk);
+      t.score_hint = /plank/i.test(t.test) ? 'Plank time' : /Chair stand/.test(t.test) ? t.score_hint : 'Distance in 3 minutes';
+      t.more = upperHurt || lowerHurt ? [] : t.more;
+      if (!lowerHurt && plankOk && t.test !== hold) t.more = [hold];
+      t.more = t.more.filter(function (x) { return !/push-ups|Push-ups|Goblet|jacks|Side plank|Reverse plank/.test(x) && x !== t.test; });
+      t.retest = 'Retest at the end of week 3 and week 6, the same way. The tests that load the sore area wait until it feels fine; a doctor or physical therapist can tell you when.';
+      t.retest_weeks = [3, 6];
     }
     if (o.minutes <= 20 && t.more.length) t.more_note = 'On 20 minute days, do the extra tests on an off day so your workout stays on time.';
     return t;
@@ -963,22 +1041,29 @@ var SSB = (function () {
     var area = String(input.area || '').toLowerCase();
     var avoid = {};
     if (reason === 'discomfort' && AVOID[area]) AVOID[area].forEach(function (id) { avoid[id] = 1; });
-    var sop = olderPath(input, input.level || 'some');
-    if (!sop.older) OLDER_ONLY.forEach(function (id) { avoid[id] = 1; });
+    // 12/28: the plan's own areas apply to every swap, and a sore area here counts as hurting now.
+    var areas = (input.injuries || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return AVOID[x]; });
+    if (reason === 'discomfort' && AVOID[area] && areas.indexOf(area) < 0) areas.push(area);
+    areas.forEach(function (a) { AVOID[a].forEach(function (id) { avoid[id] = 1; }); if (input.injury_acute || (reason === 'discomfort' && a === area)) ACUTE[a].forEach(function (id) { avoid[id] = 1; }); });
+    if (input.injuries && input.injuries.indexOf('knees') >= 0 || area === 'knees') LOW_IMPACT.forEach(function (id) { avoid[id] = 1; });
+    var sjoint = areas.some(function (a) { return a === 'knees' || a === 'hips' || a === 'back'; });
+    if (!sjoint) JOINT_ONLY.forEach(function (id) { avoid[id] = 1; });
+    var sop = olderPath(input, AGE_LEVEL[input.training_age] || input.level || 'some');
+    if (!sop.older) OLDER_ONLY.forEach(function (id) { if (!(id === 'sit_to_stand' && sjoint)) avoid[id] = 1; });
     if (sop.noFloor) FLOOR.forEach(function (id) { avoid[id] = 1; });
-    if (sop.gentle && !input.training_age) OLDER_NEW_AVOID.forEach(function (id) { avoid[id] = 1; });
+    if (sop.gentle) OLDER_NEW_AVOID.forEach(function (id) { avoid[id] = 1; });
     CTX = { avoid: avoid, prefer: {} };
     var list;
     if (reason === 'too_hard' && ex) list = easier(ex, equipment, avoid);
     else if (reason === 'too_easy' && ex) list = harder(ex, equipment, avoid);
-    else list = options(pattern, equipment, input.level || 'some');
+    else list = options(pattern, equipment, AGE_LEVEL[input.training_age] || input.level || 'some');
     if (reason === 'discomfort' && ex && AVOID[area]) list = list.filter(function (x) { return RANK[x.id] <= RANK[ex.id]; }); // never a harder version of what hurts
     if (ex) list = list.filter(function (x) { return x.id !== ex.id; });
     function show(x, why) { var o = { name: x.name, cue: x.cue, demo: demo(x.id), needs: x.needs.map(function (n) { return EQUIPMENT[n]; }) }; if (why) o.why = why; return o; }
     var out = { matched: ex ? ex.name : null, pattern: PATTERNS[pattern], reason: reason, options: list.slice(0, 4).map(function (x) { return show(x); }), credit: CREDIT };
     if (reason === 'discomfort') {
       var pick1 = DISCOMFORT[area] && DISCOMFORT[area][pattern];
-      if (pick1 && (!ex || (pick1 !== ex.id && RANK[pick1] <= RANK[ex.id])) && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift(show(BY_ID[pick1], 'Coach Kyle\'s pick for ' + area));
+      if (pick1 && !avoid[pick1] && (!ex || (pick1 !== ex.id && RANK[pick1] <= RANK[ex.id])) && has(equipment, BY_ID[pick1].needs)) out.options = out.options.filter(function (o) { return o.name !== BY_ID[pick1].name; }), out.options.unshift(show(BY_ID[pick1], 'Coach Kyle\'s pick for ' + area));
       // Few joint-friendly options left in this pattern: add Kyle's joint-friendly picks from other patterns that train the same area.
       if (out.options.length < 3 && PREFER[area]) {
         var lowerBody = { squat: 1, hinge: 1, lunge: 1 }, sameHalf = lowerBody[pattern] ? lowerBody : null;
@@ -991,6 +1076,7 @@ var SSB = (function () {
           out.options.push(show(x, 'Different move that trains the same area, usually easier on your ' + area));
         });
       }
+      if (!out.options.length) out.drop = 'No version of this move fits a sore ' + (area === 'back' ? 'low back' : area) + ' with what you have, so drop it for now. The other moves in your workout train the same muscles. Bring it back once the area feels fine, starting easy.';
       out.first = 'First ask what changed: how you slept, a different day of activity, or truly the new exercise. If it is the exercise, look at mobility first and build back up in the same pattern.';
       out.safety = SAFETY;
     }
@@ -1076,7 +1162,7 @@ var SSB = (function () {
   }
 
   return { VERSION: VERSION, NAME: NAME, SUBTITLE: SUBTITLE, AUTHOR: AUTHOR, BYLINE: BYLINE, PAGE: PAGE, BOOK: BOOK, SAFETY: SAFETY, EQUIPMENT: EQUIPMENT, LEVELS: LEVELS, GOALS: GOALS, PATTERNS: PATTERNS, STYLES: STYLES, INTERVIEW: INTERVIEW, RESEARCH: RESEARCH,
-    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, _AVOID: AVOID, _RANK: RANK, DEMOS: DEMOS, LEARN: LEARN, CREDIT: CREDIT, build: build, calendar: calendar, fitToday: fitToday, coachSteps: coachSteps, COACH_OFFER: COACH_OFFER, swap: swap, next: next, adjust: adjust, principles: principles };
+    LIFE_KEYS: Object.keys(LIFE), LIB: LIB, _AVOID: AVOID, _RULES: { ACUTE: ACUTE, FLOOR: FLOOR, OLDER_NEW_AVOID: OLDER_NEW_AVOID, LOW_IMPACT: LOW_IMPACT }, _RANK: RANK, DEMOS: DEMOS, LEARN: LEARN, CREDIT: CREDIT, build: build, calendar: calendar, fitToday: fitToday, coachSteps: coachSteps, COACH_OFFER: COACH_OFFER, swap: swap, next: next, adjust: adjust, principles: principles };
 })();
 
 
