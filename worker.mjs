@@ -57,7 +57,7 @@ function docsPage(origin) {
       '<b>A tool says "was not run. Fix these":</b> an answer was outside the allowed values, like 25 minutes (the options are 20, 30, 45 or 60). The message names the field, and the AI fixes it and calls again.',
       '<b>"Too many requests":</b> the server limits bursts from one connection. Wait a minute and try again.',
       '<b>Anything else:</b> email <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> with what you asked and what came back. Please leave out health details.']) + '</ul>' +
-    '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers, and your answer to the coach mode check-in, are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, ratings, which tools were used and return visits) with a random plan id, to improve the rules, and deletes them after 24 months. No names, emails or IP addresses. On the web page your training log stays in your browser unless you tap Share my log; a shared log is never sold or used to train AI models, is only used to improve 30MC, and one tap deletes it. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
+    '<h2>Your data</h2><p>Injuries, height, weight, age range, sleep and health answers, and your answer to the coach mode check-in, are used for that one answer and never stored. The server keeps only anonymous counts (workout length, days, home or gym, training history, goal, equipment, styles, the start pace if you picked one, ratings, which tools were used, including a swap or a schedule change but never why, and return visits) with a random plan id, to improve the rules, and deletes them after 24 months. No names, emails or IP addresses. On the web page your training log stays in your browser unless you tap Share my log; a shared log is never sold or used to train AI models, is only used to improve 30MC, and one tap deletes it. <a href="https://www.trainandable.net/privacy-policy">Privacy policy</a> &middot; <a href="https://www.trainandable.net/terms-and-conditions">Terms</a></p>' +
     '<h2>Safety</h2><p>General coaching education, not medical advice. Exercise carries a baseline level of risk, so check with your physician before starting any exercise routine. Stop for sharp pain, chest pain, dizziness or unusual breathlessness.</p>' +
     '<p>Support: <a href="mailto:kyle@trainandable.net">kyle@trainandable.net</a> &middot; Train &amp; Able, Rocklin, California</p></body></html>';
 }
@@ -110,6 +110,14 @@ const readyFor = new WeakMap();
 const NEW_TABLES = ['CREATE TABLE IF NOT EXISTS steps (plan_id TEXT NOT NULL, day TEXT NOT NULL, client TEXT, kind TEXT NOT NULL, n INTEGER)',
   'CREATE INDEX IF NOT EXISTS steps_day ON steps(day)',
   'CREATE TABLE IF NOT EXISTS shared_logs (id TEXT PRIMARY KEY, plan_id TEXT, day TEXT NOT NULL, client TEXT, version TEXT, plan TEXT, entries TEXT)'];
+// 12/28 (Kyle said yes): the start pace a person picked (slower, standard or faster). A pace the tool set because of pain
+// or age is never sent. The column is added once; if it is already there the error is ignored.
+const paceFor = new WeakMap();
+function paceColumn(db) {
+  let p = paceFor.get(db);
+  if (!p) { p = db.prepare('ALTER TABLE plans ADD COLUMN pace TEXT').bind().run().then(() => true, () => true); paceFor.set(db, p); }
+  return p;
+}
 function ready(db) {
   let p = readyFor.get(db);
   if (!p) {
@@ -149,10 +157,16 @@ export function makeStore(db) {
       // Only coarse answers are kept. health_flag is never stored.
       // Injuries, body size, lifestyle and the health answer are never written.
       const cs = Number.isInteger(+a.current_sessions) && a.current_sessions !== undefined && a.current_sessions !== null ? Math.max(0, Math.min(14, +a.current_sessions)) : null;
-      await db.prepare('INSERT INTO plans (id, day, client, version, minutes, days, place, level, training_age, current_sessions, goal, equipment, styles) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)')
-        .bind(id, today(), client, SSB.VERSION, pick(+a.minutes, [20, 30, 45, 60]), pick(+a.days, [2, 3, 4, 5, 6]), pick(a.place, ['home', 'gym']),
-          pick(a.level, ['new', 'some', 'experienced']), pick(a.training_age, ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years']), cs,
-          pick(a.goal, ['health', 'muscle', 'strength']), listOf(a.equipment, Object.keys(SSB.EQUIPMENT)), listOf(a.styles, Object.keys(SSB.STYLES))).run();
+      const vals = [id, today(), client, SSB.VERSION, pick(+a.minutes, [20, 30, 45, 60]), pick(+a.days, [2, 3, 4, 5, 6]), pick(a.place, ['home', 'gym']),
+        pick(a.level, ['new', 'some', 'experienced']), pick(a.training_age, ['none', 'under_3_months', '3_to_12_months', '1_to_3_years', '3_plus_years']), cs,
+        pick(a.goal, ['health', 'muscle', 'strength']), listOf(a.equipment, Object.keys(SSB.EQUIPMENT)), listOf(a.styles, Object.keys(SSB.STYLES))];
+      await paceColumn(db);
+      try {
+        await db.prepare('INSERT INTO plans (id, day, client, version, minutes, days, place, level, training_age, current_sessions, goal, equipment, styles, pace) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)')
+          .bind(...vals, pick(a.pace, ['slower', 'standard', 'faster'])).run();
+      } catch (e) {
+        await db.prepare('INSERT INTO plans (id, day, client, version, minutes, days, place, level, training_age, current_sessions, goal, equipment, styles) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)').bind(...vals).run();
+      }
     },
     async logEvent(id, kind, client, n) {
       // What people do with a plan: plan id, day, what they did and, for steps, one small number. Nothing about the person.

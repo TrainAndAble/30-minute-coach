@@ -29,3 +29,8 @@ SELECT COUNT(DISTINCT plan_id) AS finished FROM steps WHERE kind = 'finish' AND 
 SELECT CASE WHEN n <= 7 THEN '1 week' WHEN n <= 14 THEN '2 weeks' WHEN n <= 28 THEN '3 to 4 weeks' WHEN n <= 42 THEN '5 to 6 weeks' ELSE 'later' END AS came_back, COUNT(DISTINCT plan_id) AS plans FROM steps WHERE kind = 'back' AND day >= '2027-01-01' GROUP BY 1;
 -- Opt-in shared logs (only from people who tapped Share my log). Never sell these or paste them into an AI tool that trains on chats.
 SELECT COUNT(*) AS shared_logs, ROUND(AVG(json_array_length(entries)), 1) AS avg_entries FROM shared_logs WHERE day >= '2027-01-01';
+-- 12/28: start pace the person picked (blank = they skipped the question or the tool set it), by where the plan was made.
+SELECT client, COALESCE(pace, 'not picked') AS pace, COUNT(*) AS plans FROM plans WHERE day >= '2027-01-01' GROUP BY 1, 2 ORDER BY 1, 3 DESC;
+-- Swaps and schedule changes (connector, when a plan id is passed). Never why.
+SELECT kind, client, COUNT(*) AS n, COUNT(DISTINCT plan_id) AS plans FROM steps WHERE kind IN ('swap', 'adjust') AND day >= '2027-01-01' GROUP BY 1, 2;
+-- Leave test plans out of every count: AND plan_id NOT IN ('p_485f7b423f34', 'p_14c1d692a045', 'p_f122d013ade4') (use id for the plans table).
