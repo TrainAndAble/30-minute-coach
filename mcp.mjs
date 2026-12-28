@@ -214,7 +214,7 @@ function promptMessages() {
 
 // Tester 12/20: the printable version should open with this plan filled in. The answers ride in the # part of the
 // address, which browsers never send to a server, so nothing new is stored or logged.
-const PRINT_KEYS = ['floor_ok', 'minutes', 'days', 'place', 'equipment', 'level', 'goal', 'styles', 'training_age', 'current_sessions', 'injuries', 'injury_acute', 'height_in', 'weight_lb', 'low_impact', 'sleep', 'stress', 'job', 'kids_under_5', 'health_flag', 'age_range', 'postpartum', 'minutes_by_day'];
+const PRINT_KEYS = ['floor_ok', 'minutes', 'days', 'place', 'equipment', 'level', 'goal', 'styles', 'training_age', 'current_sessions', 'injuries', 'injury_acute', 'height_in', 'weight_lb', 'low_impact', 'sleep', 'stress', 'job', 'kids_under_5', 'health_flag', 'age_range', 'postpartum', 'minutes_by_day', 'pace', 'other_goals'];
 export function printableUrl(args, planId) {
   const a = {};
   for (const k of PRINT_KEYS) if (args && args[k] !== undefined && args[k] !== null) a[k] = args[k];
@@ -295,7 +295,7 @@ export async function callTool(name, args, store, client) {
   args = clean(args);
   switch (name) {
     case 'start_workout_interview':
-      return { questions: SSB.INTERVIEW, how_to_ask: 'Ask one question at a time. Show its choices as a numbered list, or as tap-to-choose buttons if your app has them, so the person can answer with a tap or a number. A question with "when" only applies to that answer (equipment is asked for home or gym). Core questions first; offer the optional ones in one line.', next: 'Then call build_workout_plan with the answers.' };
+      return { questions: SSB.INTERVIEW, how_to_ask: 'Ask one question at a time. Show its choices as a numbered list, or as tap-to-choose buttons if your app has them, so the person can answer with a tap or a number. A question with "when" only applies to that answer (equipment is asked for home or gym). Core questions first; offer the optional ones in one line. Show progress with each question, like "Question 3 of 9", counting the core questions that apply. Questions in the same group can be asked together in one message. If the person skips the interview or asks for a plan without answering, give them a short reason it matters (the plan is built around their time, equipment and anything that hurts) and offer the next question again in your later replies until the core answers are in.', progress: { core_questions: SSB.INTERVIEW.filter((q) => !q.optional).length, note: 'Count only questions that apply: equipment is one question, asked for home or gym; the floor question is only for 60 plus.' }, next: 'Then call build_workout_plan with the answers.' };
     case 'build_workout_plan': {
       const plan = SSB.build(args);
       plan.plan_id = newId();

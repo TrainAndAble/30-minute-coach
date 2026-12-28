@@ -24,6 +24,7 @@ var SSB = (function () {
   /* Equipment. Floor, your bodyweight, a wall and a counter are always assumed. */
   var EQUIPMENT = {
     db: 'Dumbbells or kettlebells (any weight, even one)',
+    light: 'Only light dumbbells or kettlebells (about 25 lb or less)',
     bench: 'A bench, step, box or sturdy chair',
     bar: 'A pull-up bar',
     band: 'A resistance band you can anchor in a door',
@@ -186,6 +187,15 @@ var SSB = (function () {
      then the OPEX Fitness exercise library, then NASM. Full table with channels and titles: demo-links.md. No link: band press overhead,
      back widow, standing twist, march (plain enough without one). */
   var DEMOS = {
+    // 12/28: a demo for every move, each checked to open.
+    goblet_box_squat: 'https://www.youtube.com/watch?v=D1IEI-lfLxU', sit_to_stand: 'https://www.youtube.com/watch?v=0r6w8K6ckQk',
+    wall_hinge: 'https://www.youtube.com/watch?v=CXEKOSj7n04', band_ohp: 'https://www.youtube.com/watch?v=xSCCtUsSfHI',
+    back_widow: 'https://www.youtube.com/watch?v=ep6MsYPCKuc', db_bent_row: 'https://www.youtube.com/watch?v=6TSP1TRMUzs',
+    renegade_row: 'https://www.youtube.com/watch?v=GxABNbLsSCg', doorframe_row: 'https://www.youtube.com/watch?v=KH1qPoZ4Klw',
+    wall_slide: 'https://www.youtube.com/watch?v=ab2pQvk8utE', supported_split_squat: 'https://www.youtube.com/watch?v=_JifIrzJIkE',
+    wall_plank: 'https://www.youtube.com/watch?v=aqUsJhihsBU', db_twist: 'https://www.youtube.com/watch?v=mbbsYXGynDc',
+    wall_side_plank: 'https://www.youtube.com/watch?v=GYrQhzoDAFA', standing_knee_raise: 'https://www.youtube.com/watch?v=E_16XRcyCoc',
+    march: 'https://www.youtube.com/watch?v=9wl_AiNhYP0', cardio_machine: 'https://www.youtube.com/watch?v=GBROWhvaYXU',
     box_squat: 'https://www.youtube.com/watch?v=eInxVS3h7fc',
     air_squat: 'https://www.youtube.com/watch?v=iiKn5FiVUjI',
     goblet_squat: 'https://www.youtube.com/watch?v=pEGfGwp6IEA',
@@ -332,6 +342,30 @@ var SSB = (function () {
 
   var AGE_LEVEL = { none: 'new', under_3_months: 'new', '3_to_12_months': 'some', '1_to_3_years': 'experienced', '3_plus_years': 'experienced' };
   var PACE = { slower: 'Slower: weeks 1 and 2 are one round lighter, then full rounds from week 3 if it felt fine', standard: 'Standard: the plan as written', faster: 'Faster: more effort from week 1 (for people who have trained before, with nothing sore)' };
+  var WEEK_RIR = ['3 to 4', '3', '2', '2', '1 to 2', '3 to 4'];
+  /* Round 3 (12/28, a physical therapist's test): every exercise says how many reps to leave in the tank each week
+     and how to pick the first weight or version. FILLED: standard reps-in-reserve self-selection (Helms 2016). */
+  function rirByWeek(weeks) {
+    var groups = [];
+    weeks.forEach(function (w) { var g = groups[groups.length - 1]; if (g && g.rir === w.rir) g.weeks.push(w.week); else groups.push({ rir: w.rir, weeks: [w.week] }); });
+    return groups.map(function (g) { return g.rir + ' in week' + (g.weeks.length > 1 ? 's ' + g.weeks[0] + (g.weeks.length > 2 ? ' to ' : ' and ') + g.weeks[g.weeks.length - 1] : ' ' + g.weeks[0]); }).join(', ');
+  }
+  function effortFor(ex, reps, weeks) {
+    if (HOLDS[ex.id]) return 'Hold time: stop a few seconds before your form would slip. In weeks 1, 2 and 6 stop well short of that; in weeks 3 to 5 get close.';
+    if (CARRY[ex.id] || ex.pattern === 'cond') return 'Effort: steady. You could still talk in short sentences the whole time.';
+    return 'Reps in the tank (RIR): ' + rirByWeek(weeks) + '.';
+  }
+  function startFor(ex, reps, weeks, light) {
+    var r = repRange(reps), lo = r ? r[0] : 8, hi = r ? r[1] : 12, w1 = weeks[0].rir, top = +String(w1).replace(/ to .*/, '') || 3;
+    var each = / each side/.test(reps) ? ' a side' : '';
+    if (HOLDS[ex.id]) return 'First time: hold for the low end of the time with clean form. Easy? Add 5 seconds next time.';
+    if (CARRY[ex.id]) return 'First weight: heavy enough that the last 10 steps take focus, light enough that you stay tall and steady.';
+    if (ex.pattern === 'cond') return 'Pace: easy enough to hold a conversation.';
+    if (ex.needs.indexOf('band') >= 0 && ex.needs.length === 1) return 'First band: pick the one that lets you do ' + hi + ' reps' + each + ' with about ' + w1 + ' still in the tank. Too easy, step farther from the anchor or use a stronger band; too hard, step closer.';
+    var weighted = ex.needs.some(function (n) { return ['db', 'barbell', 'cable'].indexOf(n) >= 0; });
+    if (weighted) return 'First weight: guess one you could lift about ' + (hi + top) + ' times' + each + ', then do ' + lo + ' to ' + hi + '. If you could have done more than ' + (top + 1) + ' more, go one step heavier next set; fewer than ' + Math.max(1, top - 1) + ', one step lighter. Write down the weight that worked.' + (ex.needs.indexOf('barbell') >= 0 ? ' New to the barbell? Start with the empty bar.' : '') + (light && ex.needs.indexOf('db') >= 0 ? ' Weights too light even for ' + hi + '? Slow each rep to 3 seconds down and pause at the bottom.' : '');
+    return 'First version: use the one where you can do ' + lo + ' clean reps' + each + ' with about ' + w1 + ' still in the tank. More than that is easy: try the harder version. Cannot reach ' + lo + ': use the easier one.';
+  }
   var WEEK1_CAREFUL = 'Stop each set with 3 to 4 good reps still in the tank. Do less than you think. On the last set of each move, notice how many more clean reps you could have done: that number is your reps in the tank.';
   function weekPlan(o) {
     return WEEKS.map(function (w) {
@@ -343,7 +377,10 @@ var SSB = (function () {
       if (o.pace === 'slower' && w.week === 3) effort += o.acute ? ' Go back to full rounds this week only if the sore area felt fine during the workouts and the day after. If not, stay at the lighter rounds.' : ' Full rounds start this week if weeks 1 and 2 felt steady.';
       if (o.pace === 'faster' && w.week === 1) effort = 'Stop each set with about 3 good reps in the tank. Once this week, take your last set of push-ups (any version) to the last clean rep, so you learn what "2 left" feels like.';
       if (o.pace === 'faster' && w.week === 2) effort = 'Stop with about 2 reps in the tank. Add weight or reps where the rule says.';
-      var out = { week: w.week, focus: focus, effort: effort, rounds: Math.max(o.pace === 'slower' && w.week <= 2 ? Math.min(2, o.rounds) : 1, o.rounds + delta) };
+      var rir = WEEK_RIR[w.week - 1];
+      if (w.week === 5 && x !== w) rir = '2';
+      if (o.pace === 'faster' && w.week <= 2) rir = w.week === 1 ? '3' : '2';
+      var out = { week: w.week, focus: focus, effort: effort, rir: rir, rounds: Math.max(o.pace === 'slower' && w.week <= 2 ? Math.min(2, o.rounds) : 1, o.rounds + delta) };
       Object.defineProperty(out, '_delta', { value: out.rounds - o.rounds, enumerable: false });
       return out;
     });
@@ -351,6 +388,8 @@ var SSB = (function () {
   function normEquip(list, place) {
     var out = [];
     (list || []).forEach(function (e) { e = String(e).toLowerCase(); if (EQUIPMENT[e] && out.indexOf(e) < 0) out.push(e); });
+    // 12/28 (a physical therapist's gym has no heavy kettlebells): light weights count as weights; the plan slows the reps.
+    if (out.indexOf('light') >= 0 && out.indexOf('db') < 0) out.push('db');
     // Tester 12/20: not every gym has everything. A gym list is used as given; with no list we assume a full gym and say so.
     if (place === 'gym' && !out.length) GYM.forEach(function (e) { out.push(e); });
     return out;
@@ -445,6 +484,7 @@ var SSB = (function () {
      pick by goal and enjoyment. Strength goal for trained people: 5 to 8 on the first pair (FILLED). Core 8 to 12 per side (Kyle). */
   var HOLDS = { plank: 1, side_plank: 1, wall_plank: 1, wall_side_plank: 1, reverse_plank: 1, superman: 1, bext_hold: 1, dead_hang: 1 };
   var CARRY = { backpack_carry: 1, suitcase_carry: 1, farmer_carry: 1 };
+  var LIGHT = false; // set per build: only light weights
   function reps(ex, goal, level, pairIndex) {
     if (HOLDS[ex.id]) return level === 'new' ? '20 to 30 seconds' : '30 to 45 seconds';
     if (CARRY[ex.id]) return '30 to 40 steps' + (ex.id === 'farmer_carry' ? '' : ' each hand');
@@ -462,6 +502,7 @@ var SSB = (function () {
     // Lower body: 10 to 15 when the move is loaded (Iversen 2021; ACSM 2026), Kyle's 15 to 20 when it is bodyweight only,
     // because light sets only work when the last reps are hard.
     var loaded = ex.needs.some(function (n) { return ['db', 'barbell', 'cable', 'band', 'trx'].indexOf(n) >= 0; });
+    if (lower && loaded && LIGHT && ex.needs.indexOf('db') >= 0) loaded = false; // light weights: the higher range
     if (lower) return (loaded ? '10 to 15' : '15 to 20') + ' reps' + side;
     return '8 to 12 reps' + side;
   }
@@ -554,7 +595,11 @@ var SSB = (function () {
     var styles = (input.styles || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return STYLES[x]; });
     var circuit = styles.indexOf('circuits') >= 0;
     var equipment = normEquip(input.equipment, place);
+    var lightOnly = equipment.indexOf('light') >= 0 && (input.equipment || []).map(function (e) { return String(e).toLowerCase(); }).indexOf('db') < 0;
     var notes = [];
+    LIGHT = lightOnly;
+    if (lightOnly) notes.push('Your weights are on the light side, so lower body moves use 15 to 20 reps, 3 seconds down and a pause at the bottom. That makes light weights hard enough to work. Single-leg moves come in as soon as you are ready for them.');
+    if (place === 'gym' && (input.equipment || []).length && equipment.indexOf('barbell') < 0) notes.push('Built for the equipment your gym has: no barbell needed.');
     if (goals.length > 1) notes.push('You picked more than one goal, so this plan leads with ' + GOALS[goal].toLowerCase() + '. It is still a full strength plan, so ' + goals.slice(1).map(function (g) { return GOALS[g].toLowerCase(); }).join(' and ') + ' comes along with it. Tell me if you would rather lead with ' + GOALS[goals[1]].toLowerCase() + '.');
     // Injury scope, body size and lifestyle: used here to shape the plan, never stored by any caller.
     var injuries = (input.injuries || []).map(function (x) { return String(x).toLowerCase(); }).filter(function (x) { return AVOID[x]; });
@@ -631,6 +676,7 @@ var SSB = (function () {
     }
     var byDay = (input.minutes_by_day || []).map(Number).map(function (m) { return [20, 30, 45].indexOf(m) >= 0 || (m === 60 && level === 'experienced') ? m : null; });
     var t = timeFor(minutes);
+    var wkPlan = weekPlan({ stress: input.stress, gentle: op.gentle, careful: careful, pace: pace, acute: acute, rounds: t.rounds });
     var templates = days === 4 ? SPLIT : FULL.slice(0, days);
     var used = {};
     var sessions = templates.map(function (tpl, i) {
@@ -643,7 +689,7 @@ var SSB = (function () {
           var e = easier(ex, equipment, CTX.avoid)[0], h = harder(ex, equipment, CTX.avoid)[0];
           var cue = ex.cue;
           if (DEPTH_CUE[ex.id] && (injuries.indexOf('hips') >= 0 || injuries.indexOf('back') >= 0 || op.gentle)) cue = DEPTH_CUE[ex.id];
-          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, cue: cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
+          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, effort: effortFor(ex, r, wkPlan), start: startFor(ex, r, wkPlan, lightOnly), cue: cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
         }).filter(Boolean);
         return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
       });
@@ -677,7 +723,7 @@ var SSB = (function () {
       assumed: assumed.length ? 'I assumed ' + assumed.join(' and ') + '. Tell me ' + [(!AGE[input.training_age] && !LEVELS[input.level]) || !GOALS[input.goal] ? 'how long you have trained consistently and what matters most' : null,
         input.place === 'gym' && assumed[assumed.length - 1].indexOf('gym') >= 0 ? 'which equipment your gym has (rack and barbell, dumbbells, cables or machines, bench, pull-up bar)' : null].filter(Boolean).join(', and ') + ', and I will rebuild it to fit.' : null,
       summary: { minutes: minutes, days_per_week: days + easyDays, strength_days: days, level: LEVELS[level].label, goal: GOALS[goal], place: place, styles: styles.map(function (x) { return STYLES[x]; }),
-        equipment: equipment.length ? equipment.map(function (e) { return EQUIPMENT[e]; }) : ['Just you and the floor'] },
+        equipment: equipment.length ? equipment.filter(function (e) { return !(lightOnly && e === 'db'); }).map(function (e) { return EQUIPMENT[e]; }) : ['Just you and the floor'] },
       notes: notes,
       how_to_run_it: [
         circuit ? 'Run the whole workout as a circuit: every move once, back to back with short rests, then repeat for the rounds listed. Same moves, less waiting.'
@@ -695,7 +741,7 @@ var SSB = (function () {
       easy_days: easy,
       coach_mode: COACH_OFFER,
       rir: RIR_LINE,
-      weeks: weekPlan({ stress: input.stress, gentle: op.gentle, careful: careful, pace: pace, acute: acute, rounds: t.rounds }),
+      weeks: wkPlan,
       pace: { chosen: pace, options: PACE },
       lifestyle: life,
       progression: progressionRules(),
@@ -726,7 +772,7 @@ var SSB = (function () {
     { id: 'minutes_by_day', q: 'Different time on some days? Set each workout, or skip to keep them all the same.', type: 'perday', optional: true, options: { 20: '20 min', 30: '30 min', 45: '45 min', 60: '60 min' } },
     { id: 'place', q: 'Where will you train?', type: 'one', options: { home: 'At home', gym: 'At a gym' } },
     { id: 'equipment', q: 'What do you have at home? Tick everything. Nothing is fine too.', type: 'many', options: EQUIPMENT, when: { place: 'home' } },
-    { id: 'equipment', q: 'What does your gym have? Tick everything you can use.', type: 'many', options: EQUIPMENT, when: { place: 'gym' } },
+    { id: 'equipment', q: 'What does your gym have? Tick only what it really has, light weights and no barbell are fine. Nothing ticked means I plan for a full gym.', type: 'many', options: EQUIPMENT, when: { place: 'gym' } },
     { id: 'history', q: 'Your training so far', type: 'group', fields: [
       { id: 'training_age', q: 'How long have you trained consistently?', type: 'one', options: { none: 'Not yet, or not for a while', under_3_months: 'Under 3 months', '3_to_12_months': '3 to 12 months', '1_to_3_years': '1 to 3 years', '3_plus_years': '3 years or more' } },
       { id: 'current_sessions', q: 'How many workouts a week are you doing right now?', type: 'one', options: { 0: 'None', 1: '1 or 2', 3: '3 or 4', 5: '5 or more' } }] },
