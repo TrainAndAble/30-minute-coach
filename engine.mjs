@@ -355,7 +355,7 @@ var SSB = (function () {
     if (CARRY[ex.id] || ex.pattern === 'cond') return 'Effort: steady. You could still talk in short sentences the whole time.';
     return 'Reps in the tank (RIR): ' + rirByWeek(weeks) + '.';
   }
-  function startFor(ex, reps, weeks, light) {
+  function startFor(ex, reps, weeks, light, easierMove, harderMove) {
     var r = repRange(reps), lo = r ? r[0] : 8, hi = r ? r[1] : 12, w1 = weeks[0].rir, top = +String(w1).replace(/ to .*/, '') || 3;
     var each = / each side/.test(reps) ? ' a side' : '';
     if (HOLDS[ex.id]) return 'First time: hold for the low end of the time with clean form. Easy? Add 5 seconds next time.';
@@ -364,7 +364,8 @@ var SSB = (function () {
     if (ex.needs.indexOf('band') >= 0 && ex.needs.length === 1) return 'First band: pick the one that lets you do ' + hi + ' reps' + each + ' with about ' + w1 + ' still in the tank. Too easy, step farther from the anchor or use a stronger band; too hard, step closer.';
     var weighted = ex.needs.some(function (n) { return ['db', 'barbell', 'cable'].indexOf(n) >= 0; });
     if (weighted) return 'First weight: guess one you could lift about ' + (hi + top) + ' times' + each + ', then do ' + lo + ' to ' + hi + '. If you could have done more than ' + (top + 1) + ' more, go one step heavier next set; fewer than ' + Math.max(1, top - 1) + ', one step lighter. Write down the weight that worked.' + (ex.needs.indexOf('barbell') >= 0 ? ' New to the barbell? Start with the empty bar.' : '') + (light && ex.needs.indexOf('db') >= 0 ? ' Weights too light even for ' + hi + '? Slow each rep to 3 seconds down and pause at the bottom.' : '');
-    return 'First version: use the one where you can do ' + lo + ' clean reps' + each + ' with about ' + w1 + ' still in the tank. More than that is easy: try the harder version. Cannot reach ' + lo + ': use the easier one.';
+    if (!easierMove && !harderMove) return 'First time: do ' + lo + ' clean reps' + each + ' and stop with about ' + w1 + ' still in the tank. Too easy? Lower more slowly, about 3 seconds. Too hard? Do fewer reps and build up.';
+    return 'First version: use the one where you can do ' + lo + ' clean reps' + each + ' with about ' + w1 + ' still in the tank.' + (harderMove ? ' Easy? Try ' + harderMove.name.toLowerCase() + '.' : '') + (easierMove ? ' Cannot reach ' + lo + '? Use ' + easierMove.name.toLowerCase() + '.' : '');
   }
   var WEEK1_CAREFUL = 'Stop each set with 3 to 4 good reps still in the tank. Do less than you think. On the last set of each move, notice how many more clean reps you could have done: that number is your reps in the tank.';
   function weekPlan(o) {
@@ -689,7 +690,7 @@ var SSB = (function () {
           var e = easier(ex, equipment, CTX.avoid)[0], h = harder(ex, equipment, CTX.avoid)[0];
           var cue = ex.cue;
           if (DEPTH_CUE[ex.id] && (injuries.indexOf('hips') >= 0 || injuries.indexOf('back') >= 0 || op.gentle)) cue = DEPTH_CUE[ex.id];
-          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, effort: effortFor(ex, r, wkPlan), start: startFor(ex, r, wkPlan, lightOnly), cue: cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
+          return { id: ex.id, name: ex.name, pattern: PATTERNS[ex.pattern], reps: r, effort: effortFor(ex, r, wkPlan), start: startFor(ex, r, wkPlan, lightOnly, e, h), cue: cue, demo: demo(ex.id), demo_by_kyle: !!KYLE_DEMOS[ex.id], easier: e ? e.name : null, harder: h ? h.name : null };
         }).filter(Boolean);
         return { label: String.fromCharCode(65 + pi), rounds: t.rounds, moves: moves };
       });
@@ -844,12 +845,12 @@ var SSB = (function () {
     steps.push({ kind: 'start', say: s.name + ', week ' + wk + ' (' + W.focus.toLowerCase() + '). About ' + (rough ? Math.max(10, s.estimated_minutes - 5) : s.estimated_minutes) + ' minutes. ' + (feel ? READY[feel] + ' ' : '') + 'Effort: ' + (rough ? 'stop every set with 3 to 4 good reps left today.' : W.effort) + ' ' + RIR_LINE + ' Say "ready" to start the warm-up.' });
     steps.push({ kind: 'warmup', say: 'Warm-up: ' + s.warmup.join('; ') + '. Say "done" when you finish.' });
     s.pairs.forEach(function (pr) {
-      var rounds = Math.max(1, pr.rounds + delta);
+      var rounds = Math.max(!rough && plan.pace && plan.pace.chosen === 'slower' && wk <= 2 ? Math.min(2, pr.rounds) : 1, pr.rounds + delta);
       for (var r = 1; r <= rounds; r++) {
         pr.moves.forEach(function (m, mi) {
           var last = r === rounds && mi === pr.moves.length - 1;
           steps.push({ kind: 'set', pair: pr.label, round: r, rounds: rounds, exercise: m.name, reps: m.reps, demo: m.demo,
-            say: 'Pair ' + pr.label + ', round ' + r + ' of ' + rounds + ': ' + m.name + ', ' + m.reps + '. ' + m.cue + ' Say "done" when the set is finished.',
+            say: 'Pair ' + pr.label + ', round ' + r + ' of ' + rounds + ': ' + m.name + ', ' + m.reps + '. ' + m.cue + (r === 1 && wk <= 2 && m.start ? ' ' + m.start : '') + (r === 1 && W.rir && !/^(Hold|Effort)/.test(m.effort || '') ? ' This week, stop with ' + W.rir + ' reps in the tank.' : '') + ' Say "done" when the set is finished.',
             rest_seconds: last ? 0 : rest,
             after: last ? 'Pair ' + pr.label + ' is done. Take a minute, then say "ready" for the next part.' : 'Rest ' + rest + ' seconds' + (circuit ? '' : ' before the next set') + '. Say "go" when the rest is up.' });
         });
